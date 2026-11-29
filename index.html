@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>mRNAx v3.0 · AI-Native Agentic RNA Workbench</title>
+    <title>mRNAx v4.0 · AI-Native Agentic RNA Workbench</title>
     <link
       rel="icon"
       type="image/svg+xml"
@@ -15,136 +15,213 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=3.0.0" />
+    <link rel="stylesheet" href="./styles.css?v=4.0.0" />
   </head>
   <body>
-    <!-- AI-Native Top Navigation & Session Status Bar -->
-    <header class="top-bar">
-      <div class="top-left">
-        <span class="wordmark">mRNAx <span class="ver-tag">v3.0</span></span>
-        <span class="sep-slash">/</span>
-        <span class="mono meta-id" id="txt-project-id">proj_init</span>
-        <span class="rev-pill mono" id="badge-active-rev">v00</span>
-        <span class="gw-status" title="7x24 Control Plane Status">
-          <span class="dot" id="dot-gateway"></span>
-          <span class="mono" id="txt-gateway">连接中...</span>
-        </span>
-        <button
-          type="button"
-          class="auth-pill mono muted"
-          id="pill-agent-auth"
-          title="配置 Agent 访问令牌或个人 API Key"
-        >
-          Agent: 配置密钥
-        </button>
-        <span class="mono meta-muted hide-sm" id="pill-engine">Engine: —</span>
-      </div>
+    <!-- Direction D (A+C Hybrid): Collapsible Left Navigation Rail + Wide High-Density AI-Native Shell -->
+    <div class="app-shell" id="app-shell" data-rail-collapsed="false" data-active-tab="studio">
+      <aside class="nav-rail" id="nav-rail" aria-label="主导航栏">
+        <div class="nav-rail-brand">
+          <div class="brand-lockup">
+            <span class="brand-mark mono" aria-hidden="true">mR</span>
+            <span class="wordmark nav-rail-label">mRNAx <span class="ver-tag">v4.0</span></span>
+          </div>
+          <button
+            type="button"
+            class="btn-icon-rail mono"
+            id="btn-toggle-nav-rail"
+            aria-expanded="true"
+            aria-label="收起或展开左侧导航栏"
+            title="收起/展开侧边栏"
+          >
+            ⇄
+          </button>
+        </div>
 
-      <nav class="primary-nav" id="primary-nav-tabs" aria-label="主工作台视图切换">
-        <button
-          type="button"
-          class="nav-tab active"
-          id="tab-btn-studio"
-          data-tab="studio"
-          aria-pressed="true"
-        >
-          设计台
-        </button>
-        <button
-          type="button"
-          class="nav-tab"
-          id="tab-btn-rules"
-          data-tab="rules"
-          aria-pressed="false"
-        >
-          规律库
-        </button>
-        <button
-          type="button"
-          class="nav-tab"
-          id="tab-btn-data"
-          data-tab="data-hub"
-          aria-pressed="false"
-        >
-          数据与模型
-        </button>
-        <button
-          type="button"
-          class="nav-tab"
-          id="tab-btn-benchmarks"
-          data-tab="benchmarks"
-          aria-pressed="false"
-        >
-          实验与基准
-        </button>
-      </nav>
+        <nav class="primary-nav" id="primary-nav-tabs" aria-label="主工作台视图切换">
+          <button
+            type="button"
+            class="nav-tab active"
+            id="tab-btn-studio"
+            data-tab="studio"
+            aria-pressed="true"
+            title="设计台"
+          >
+            <svg class="nav-ico" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <rect x="3" y="3" width="14" height="14" rx="3" />
+              <path d="M7 8h6M7 12h4" stroke-linecap="round" />
+            </svg>
+            <span class="nav-rail-label">设计台</span>
+          </button>
+          <button
+            type="button"
+            class="nav-tab"
+            id="tab-btn-rules"
+            data-tab="rules"
+            aria-pressed="false"
+            title="规律库"
+          >
+            <svg class="nav-ico" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="M4.5 4.5h9a2 2 0 0 1 2 2v9l-5.5-2.5L4.5 15.5V4.5Z" stroke-linejoin="round" />
+            </svg>
+            <span class="nav-rail-label">规律库</span>
+          </button>
+          <button
+            type="button"
+            class="nav-tab"
+            id="tab-btn-data"
+            data-tab="data-hub"
+            aria-pressed="false"
+            title="数据与模型"
+          >
+            <svg class="nav-ico" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <ellipse cx="10" cy="5.5" rx="6" ry="2.5" />
+              <path d="M4 5.5v4.5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V5.5" />
+              <path d="M4 10v4.5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V10" />
+            </svg>
+            <span class="nav-rail-label">数据与模型</span>
+          </button>
+          <button
+            type="button"
+            class="nav-tab"
+            id="tab-btn-benchmarks"
+            data-tab="benchmarks"
+            aria-pressed="false"
+            title="实验与基准"
+          >
+            <svg class="nav-ico" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <path d="M4 15.5h12M6 13V9M10 13V5.5M14 13V7.5" stroke-linecap="round" />
+            </svg>
+            <span class="nav-rail-label">实验与基准</span>
+          </button>
+        </nav>
 
-      <div class="top-right">
-        <button type="button" class="btn-ghost" id="btn-new-session">新建项目</button>
-        <button type="button" class="btn-ghost" id="btn-open-boundaries">
-          边界与方法 <span class="mono count-chip" id="badge-boundary-count" hidden>0</span>
-        </button>
+        <div class="nav-rail-actions">
+          <button type="button" class="nav-util-btn" id="btn-new-session" title="新建项目">
+            <span class="nav-ico-glyph mono">+</span>
+            <span class="nav-rail-label">新建项目</span>
+          </button>
+          <button type="button" class="nav-util-btn" id="btn-open-boundaries" title="边界与方法">
+            <span class="nav-ico-glyph mono">§</span>
+            <span class="nav-rail-label">边界与方法</span>
+            <span class="mono count-chip" id="badge-boundary-count" hidden>0</span>
+          </button>
+          <button type="button" class="nav-util-btn" id="btn-open-settings" title="网关与密钥">
+            <span class="nav-ico-glyph mono">⚙</span>
+            <span class="nav-rail-label">网关与密钥</span>
+          </button>
+          <details class="dropdown-menu nav-diag-drop" id="diag-menu">
+            <summary class="nav-util-btn" title="诊断与测试">
+              <span class="nav-ico-glyph mono">✓</span>
+              <span class="nav-rail-label">诊断与测试 ▾</span>
+            </summary>
+            <div class="dropdown-panel">
+              <button type="button" class="menu-item" id="btn-run-selftest">
+                运行 6/6 全链路实时自测
+              </button>
+              <button type="button" class="menu-item" id="preset-egfp">
+                载入标准 eGFP (239 aa)
+              </button>
+              <hr class="menu-hr" />
+              <button type="button" class="menu-item" id="preset-no-m">
+                护栏测试：缺起始 M 序列
+              </button>
+              <button type="button" class="menu-item" id="preset-conflict">
+                护栏测试：单候选冲突目标
+              </button>
+            </div>
+          </details>
+          <button
+            type="button"
+            class="nav-util-btn btn-theme"
+            id="btn-theme-toggle"
+            aria-label="切换浅色与深色科研主题"
+            title="切换浅色/深色主题"
+          >
+            <span class="nav-rail-label" id="txt-theme-label">◐ 深色</span>
+          </button>
+        </div>
 
-        <details class="dropdown-menu" id="diag-menu">
-          <summary class="btn-ghost">诊断与测试 ▾</summary>
-          <div class="dropdown-panel dropdown-right">
-            <button type="button" class="menu-item" id="btn-run-selftest">
-              运行 6/6 全链路实时自测
-            </button>
-            <button type="button" class="menu-item" id="preset-egfp">
-              载入标准 eGFP (239 aa)
-            </button>
-            <hr class="menu-hr" />
-            <button type="button" class="menu-item" id="preset-no-m">
-              护栏测试：缺起始 M 序列
-            </button>
-            <button type="button" class="menu-item" id="preset-conflict">
-              护栏测试：单候选冲突目标
+        <div class="nav-rail-footer">
+          <div class="gw-status" title="7x24 Control Plane Status">
+            <span class="dot" id="dot-gateway"></span>
+            <span class="mono nav-rail-label" id="txt-gateway">连接中...</span>
+          </div>
+          <button
+            type="button"
+            class="auth-pill mono muted"
+            id="pill-agent-auth"
+            title="配置 Agent 访问令牌或个人 API Key"
+          >
+            Agent: 配置密钥
+          </button>
+          <span class="mono meta-muted nav-rail-engine hide-sm nav-rail-label" id="pill-engine">Engine: —</span>
+        </div>
+      </aside>
+
+      <div class="app-main" id="app-main">
+        <!-- Slim Context Header + Cross-Page Global Agent Command Bar -->
+        <header class="top-bar context-bar">
+          <div class="top-left">
+            <span class="context-crumb" id="context-view-crumb">设计台</span>
+            <span class="sep-slash">/</span>
+            <span class="mono meta-id" id="txt-project-id">proj_init</span>
+            <span class="rev-pill mono" id="badge-active-rev">v00</span>
+          </div>
+
+          <div class="global-agent-bar" id="global-agent-bar" hidden>
+            <input
+              type="search"
+              id="global-agent-input"
+              class="global-agent-input"
+              aria-label="跨页面快速向 Agent 提问"
+              placeholder="从当前页面问 Agent：规律机制、生物数据库查询或指标优化… (⌘K / Enter)"
+            />
+            <button type="button" class="btn-primary btn-compact" id="btn-global-agent-send">
+              问 Agent ↵
             </button>
           </div>
-        </details>
 
-        <button type="button" class="btn-ghost" id="btn-open-settings">网关与密钥</button>
+          <div class="top-right">
+            <button
+              type="button"
+              class="btn-ghost hide-mobile-copilot-btn"
+              id="btn-toggle-copilot"
+              aria-pressed="true"
+            >
+              Agent 栏
+            </button>
+          </div>
+        </header>
 
-        <button
-          type="button"
-          class="btn-ghost hide-mobile-copilot-btn"
-          id="btn-toggle-copilot"
-          aria-pressed="true"
-        >
-          Agent 栏
-        </button>
+        <main class="workspace" id="workspace-root">
+          <!-- Strictly Scoped Error / Clarification / Auth Banner (Zero Debug Clutter on Normal Runs) -->
+          <section id="banner-notes" class="notice-banner" role="status" aria-live="polite" hidden></section>
 
-        <button
-          type="button"
-          class="btn-theme"
-          id="btn-theme-toggle"
-          aria-label="切换浅色与深色科研主题"
-        >
-          <span id="txt-theme-label">◐ 深色</span>
-        </button>
-      </div>
-    </header>
-
-    <main class="workspace" id="workspace-root">
-      <!-- Strictly Scoped Error / Clarification / Auth Banner (Zero Debug Clutter on Normal Runs) -->
-      <section id="banner-notes" class="notice-banner" role="status" aria-live="polite" hidden></section>
-
-      <!-- ===================================================================
-           TAB 1: 设计台 (Design Studio + Structure Workbench + Copilot Rail)
-           =================================================================== -->
-      <div class="tab-view" id="view-studio" data-studio-state="empty">
-        <div class="studio-grid" id="studio-grid">
-          <!-- Left / Empty-Center Unified AI-Native Agent & Composer Column -->
-          <aside class="agent-rail" id="agent-rail" aria-label="AI-Native Agent 对话与编排工作台">
-            <!-- Empty Welcome Hero (shown cleanly only when data-studio-state="empty") -->
-            <div class="studio-welcome-head" id="studio-welcome-head">
-              <div class="welcome-kicker mono">mRNAx v3.0 · AI-NATIVE RNA DESIGN WORKBENCH</div>
-              <h1 class="welcome-title">今天想设计什么 mRNA 构建？</h1>
-              <p class="welcome-subtitle">
-                输入蛋白靶点、修饰与工程约束，实时查看 Agent 思维规划、数据库检索、热力学/代理算法计算与全部指标，并随时对话解释或微调。
-              </p>
-            </div>
+          <!-- ===================================================================
+               TAB 1: 设计台 (Design Studio + Structure Workbench + Copilot Rail)
+               =================================================================== -->
+          <div class="tab-view" id="view-studio" data-studio-state="empty">
+            <div class="studio-grid" id="studio-grid">
+              <!-- Left / Empty-Center Unified AI-Native Agent & Composer Column -->
+              <aside class="agent-rail" id="agent-rail" aria-label="AI-Native Agent 对话与编排工作台">
+                <!-- Empty Welcome Hero (shown cleanly only when data-studio-state="empty") -->
+                <div class="studio-welcome-head" id="studio-welcome-head">
+                  <div class="welcome-head-row">
+                    <div>
+                      <div class="welcome-kicker mono">mRNAx v4.0 · AI-NATIVE AGENTIC RNA WORKBENCH</div>
+                      <h1 class="welcome-title">今天想设计或验证什么 RNA 构建？</h1>
+                    </div>
+                    <div class="welcome-live-chips mono">
+                      <span class="kpi-pill">3 模态协同</span>
+                      <span class="kpi-pill">13 实时生物接口</span>
+                      <span class="kpi-pill">双轨 Clean-Room</span>
+                    </div>
+                  </div>
+                  <p class="welcome-subtitle">
+                    输入蛋白靶点、修饰与工程约束，实时观察 Agent 思维规划、数据库检索与热力学/多头代理计算轨迹；生成后可随时追问设计原理、单点锁定改酶或对比多方案权衡。
+                  </p>
+                </div>
 
             <!-- Active Session Conversation Header (shown when data-studio-state="active") -->
             <div class="rail-head" id="agent-rail-head">
@@ -324,9 +401,9 @@
                   <textarea
                     id="input-utterance"
                     class="hero-textarea"
-                    rows="3"
+                    rows="4"
                     aria-label="自然语言设计指令、指标解析追问或单字段微调"
-                    placeholder="输入目标蛋白、修饰与约束（例如：设计人源 FGF21 mRNA，m1Psi 修饰，避开 BspQI；完成后可继续追问“为什么选这条？”或“对比第1名和第2名的二级结构”）..."
+                    placeholder="输入目标蛋白、修饰与约束（例如：查询 UniProt P01588 并设计人源 hEPO mRNA，保留信号肽，m1Psi 修饰，避开 BspQI；生成后可随时追问“为什么选这条？”或“对比第1名和第2名的二级结构”）..."
                   ></textarea>
                   <div class="composer-send-col">
                     <button type="button" class="btn-primary hero-send-btn" id="btn-send-turn">
@@ -341,32 +418,45 @@
                 </div>
               </div>
 
-              <div class="hero-starters" id="hero-starters" role="group" aria-label="快速科研任务模板">
-                <span class="sec-kicker">快速实验起点</span>
-                <button type="button" class="chip mono starter-chip" id="starter-egfp">
-                  eGFP 报告基因 (m¹Ψ · 去肝脏)
-                </button>
-                <button type="button" class="chip mono starter-chip" id="starter-hepo">
-                  hEPO 蛋白替换 (自动查 UniProt)
-                </button>
-                <button type="button" class="chip mono starter-chip" id="starter-dll3">
-                  DLL3×CD3 双链双抗
-                </button>
-                <button type="button" class="chip mono starter-chip" id="starter-circ">
-                  circRNA (T4 td PIE · HRV-B3)
-                </button>
-                <button type="button" class="chip mono starter-chip" id="starter-sarna">
-                  saRNA (VEEV 复制子)
-                </button>
-                <button type="button" class="chip mono starter-chip" id="starter-ref-r">
-                  参考序列 R 双轨对比
-                </button>
-                <button type="button" class="chip mono starter-chip" id="starter-commercial">
-                  Commercial Clean 四头代理
-                </button>
-                <button type="button" class="chip mono starter-chip" id="starter-tradeoffs">
-                  解释前沿权衡
-                </button>
+              <div class="hero-starters-section" id="hero-starters-section">
+                <div class="hero-starters-head">
+                  <span class="sec-kicker">快速科研任务模板</span>
+                  <span class="meta-muted mono">一键填充靶点、模态、修饰与合规轨道并发起计算</span>
+                </div>
+                <div class="hero-starters" id="hero-starters" role="group" aria-label="快速科研任务模板">
+                  <button type="button" class="starter-card" id="starter-egfp">
+                    <span class="starter-card-top"><span class="starter-card-title">eGFP 报告基因</span><span class="badge mono">Linear · m¹Ψ</span></span>
+                    <span class="starter-card-desc">启用 miR-122 肝脏去靶向与 BsaI 避切，快速验证 Pareto 前沿</span>
+                  </button>
+                  <button type="button" class="starter-card" id="starter-hepo">
+                    <span class="starter-card-top"><span class="starter-card-title">hEPO 分泌蛋白替换</span><span class="badge ok mono">UniProt · Clean</span></span>
+                    <span class="starter-card-desc">自动关联 UniProt P01588 保留信号肽，避开 BspQI 优先持久表达</span>
+                  </button>
+                  <button type="button" class="starter-card" id="starter-dll3">
+                    <span class="starter-card-top"><span class="starter-card-title">DLL3×CD3 双链双抗</span><span class="badge ok mono">双链共表达</span></span>
+                    <span class="starter-card-desc">合成非专利 Igκ VH + VL 双链架构 + 肝脏去靶向协同排序</span>
+                  </button>
+                  <button type="button" class="starter-card" id="starter-circ">
+                    <span class="starter-card-top"><span class="starter-card-title">circRNA 环状设计</span><span class="badge teal mono">T4 td · HRV-B3</span></span>
+                    <span class="starter-card-desc">T4 td PIE (IVT 就绪) 与 IRES 二级结构开放度保护</span>
+                  </button>
+                  <button type="button" class="starter-card" id="starter-sarna">
+                    <span class="starter-card-top"><span class="starter-card-title">saRNA 复制子扩增</span><span class="badge teal mono">VEEV TC-83</span></span>
+                    <span class="starter-card-desc">nsP1-4 非结构蛋白与 26S 亚基因组启动子自扩增构建</span>
+                  </button>
+                  <button type="button" class="starter-card" id="starter-ref-r">
+                    <span class="starter-card-top"><span class="starter-card-title">参考序列 R 双轨对比</span><span class="badge mono">minA vs expB</span></span>
+                    <span class="starter-card-desc">锁定基准构建 R 同步输出保守最小改动方案与高表达探索方案</span>
+                  </button>
+                  <button type="button" class="starter-card" id="starter-commercial">
+                    <span class="starter-card-top"><span class="starter-card-title">Commercial Clean 代理</span><span class="badge ok mono">四头零 GPL</span></span>
+                    <span class="starter-card-desc">使用纯序列 LightGBM 四头代理矩阵完成无 GPL 限制商业级设计</span>
+                  </button>
+                  <button type="button" class="starter-card" id="starter-tradeoffs">
+                    <span class="starter-card-top"><span class="starter-card-title">Agent 解释前沿权衡</span><span class="badge mono">Glass-Box Q&amp;A</span></span>
+                    <span class="starter-card-desc">生成后让 Agent 解读帕累托前沿各目标取舍与生物物理依据</span>
+                  </button>
+                </div>
               </div>
 
               <!-- Collapsible Bio-CAD Parameter Tray (preserves all structured controls in place) -->
@@ -500,6 +590,30 @@
             </div>
           </div>
         </details>
+
+              <!-- Live Platform Pulse Strip (Empty Hero Only: zero wasted bottom whitespace) -->
+              <div class="hero-pulse-strip" id="hero-pulse-strip" aria-label="平台实时能力总览">
+                <button type="button" class="pulse-tile" data-jump-tab="rules">
+                  <span class="pulse-kicker mono">RULEBOOK</span>
+                  <strong class="pulse-val" id="pulse-rules-count">38 条科学规律</strong>
+                  <span class="pulse-sub">含已证伪误区与文献溯源 →</span>
+                </button>
+                <button type="button" class="pulse-tile" data-jump-tab="data-hub" data-jump-subtab="apis">
+                  <span class="pulse-kicker mono">BIO-API CONNECTORS</span>
+                  <strong class="pulse-val" id="pulse-apis-count">13 个实时生物接口</strong>
+                  <span class="pulse-sub">UniProt · AlphaFold · OpenAlex →</span>
+                </button>
+                <button type="button" class="pulse-tile" data-jump-tab="data-hub" data-jump-subtab="datasets">
+                  <span class="pulse-kicker mono">CLEAN-ROOM HUB</span>
+                  <strong class="pulse-val" id="pulse-datasets-count">34 组三层洁净基准</strong>
+                  <span class="pulse-sub">代码 / 权重 / 数据独立审计 →</span>
+                </button>
+                <button type="button" class="pulse-tile" id="btn-pulse-open-models">
+                  <span class="pulse-kicker mono">MODEL REGISTRY</span>
+                  <strong class="pulse-val" id="pulse-models-count">7 大平台全量模型</strong>
+                  <span class="pulse-sub">OpenAI · DeepSeek · Gemini · Qwen →</span>
+                </button>
+              </div>
             </div>
           </aside>
 
@@ -779,13 +893,13 @@
            TAB 2: 规律库 (Scientific Rules Atlas v2.0 & Literature Explorer)
            =================================================================== -->
       <div class="tab-view" id="view-rules" hidden>
-        <section class="panel-surface subview-hero">
-          <div class="subview-hero-head">
+        <section class="panel-surface page-header">
+          <div class="page-header-main">
             <div>
-              <span class="sec-kicker">SCIENTIFIC RULEBOOK V2.0</span>
-              <h1 class="hero-title">mRNA 定量序列工程规律图谱与文献溯源</h1>
-              <p class="subview-desc">
-                严格执行实验室谱系与底层数据集去重：跨实验室实证（Cross-Lab Verified）要求至少 2 个独立湿实验谱系且方向一致；计算代理输出绝不计作生物复现。
+              <span class="sec-kicker">SCIENTIFIC RULEBOOK &amp; EVIDENCE ATLAS</span>
+              <h1 class="page-title">mRNA 定量序列工程规律图谱与文献溯源</h1>
+              <p class="page-desc">
+                严格执行实验室谱系与底层数据集去重：跨实验室实证（Cross-Lab Verified）要求至少 2 个独立湿实验谱系且方向一致；计算代理输出绝不计作生物复现。每条规律均可直接唤起 Agent 解释机理与权衡。
               </p>
             </div>
             <div class="kpi-row mono" id="rules-summary-strip"></div>
@@ -851,8 +965,8 @@
         <section class="panel-surface subview-section">
           <div class="panel-head">
             <div>
-              <span class="sec-kicker">CLEAN-ROOM LITERATURE &amp; TRIALS</span>
-              <h2 class="panel-title">EuropePMC 开放获取许可防火墙与 ClinicalTrials.gov 检索</h2>
+              <span class="sec-kicker">CLEAN-ROOM LITERATURE, OPENALEX &amp; TRIALS</span>
+              <h2 class="panel-title">开放获取许可防火墙、OpenAlex CC0 学术检索与 ClinicalTrials.gov</h2>
             </div>
             <div class="inline-search-bar">
               <input
@@ -864,180 +978,265 @@
                 placeholder="输入关键词、PMID、DOI 或靶点..."
               />
               <button type="button" class="btn-primary btn-compact" id="btn-rules-lit-search">
-                检索文献与临床
+                EuropePMC &amp; 临床
+              </button>
+              <button type="button" class="btn-ghost btn-compact mono" id="btn-rules-openalex-search">
+                OpenAlex (CC0)
               </button>
             </div>
           </div>
           <div class="subview-body" id="rules-lit-results">
-            <div class="empty-hint mono">输入关键词可查询经 CC-BY-4.0 / CC0 许可防火墙核验的文献及注册临床试验</div>
+            <div class="empty-hint mono">输入关键词可查询经 CC-BY-4.0 / CC0 许可防火墙核验的文献、OpenAlex 高引论文及注册临床试验</div>
           </div>
         </section>
       </div>
 
       <!-- ===================================================================
-           TAB 3: 数据与模型 (Data Hub, OOD Scorecard, Atlas & Live Bio-APIs)
+           TAB 3: 数据与模型 (Data Hub 4 Sub-Tabs, 13-API Console, OOD Scorecard & Topology)
            =================================================================== -->
       <div class="tab-view" id="view-data-hub" hidden>
-        <section class="panel-surface subview-hero">
-          <div class="subview-hero-head">
+        <section class="panel-surface page-header">
+          <div class="page-header-main">
             <div>
-              <span class="sec-kicker">DATA HUB &amp; MODEL SCORECARD</span>
-              <h1 class="hero-title">三层洁净室数据资产中心、在线蛋白解析与代理模型评测卡</h1>
-              <p class="subview-desc">
-                代码、模型权重与训练/评测数据集三层许可独立审计；在线聚合 UniProt、AlphaFold DB、HPA、GTEx、EuropePMC 与 ClinicalTrials.gov 官方接口。
+              <span class="sec-kicker">DATA HUB · BIO-APIS · MODEL SCORECARD</span>
+              <h1 class="page-title">三层洁净室数据资产中心、13 个实时生物接口与代理模型评测卡</h1>
+              <p class="page-desc">
+                代码、模型权重与训练/评测数据集三层许可独立审计；支持一键实测 UniProt、Ensembl、RCSB PDB、OpenTargets、AlphaFold DB、GTEx、OpenAlex 等 13 个官方接口（ChEMBL/HPA 严守 ShareAlike 仅检索边界）。
               </p>
             </div>
             <div class="kpi-row mono" id="dh-summary-strip"></div>
           </div>
-        </section>
 
-        <!-- Live Target Protein & Literature Quick Lookup -->
-        <section class="panel-surface subview-section">
-          <div class="panel-head">
-            <div>
-              <span class="sec-kicker">LIVE TARGET RESOLVER</span>
-              <h2 class="panel-title">靶点蛋白序列、信号肽拓扑与临床先例实时查询</h2>
-            </div>
-            <div class="inline-search-bar">
-              <input
-                type="search"
-                id="dh-target-query"
-                class="ctrl-input mono"
-                value="EPO"
-                aria-label="靶点基因名或 UniProt 编号"
-                placeholder="输入基因符号或 UniProt 编号 (EPO, FGF21, HER2, Cas9, P01588)..."
-              />
-              <button type="button" class="btn-primary btn-compact" id="btn-resolve-target">
-                解析靶点
-              </button>
-            </div>
-          </div>
-          <div class="subview-body">
-            <div class="chip-group" style="margin-block-end: 10px;">
-              <span class="sec-kicker" style="align-self: center;">常用靶点：</span>
-              <button type="button" class="chip mono dh-quick-target" data-q="EPO">EPO (P01588)</button>
-              <button type="button" class="chip mono dh-quick-target" data-q="FGF21">FGF21</button>
-              <button type="button" class="chip mono dh-quick-target" data-q="ERBB2">HER2 / ERBB2</button>
-              <button type="button" class="chip mono dh-quick-target" data-q="DLL3">DLL3 (Q9NYJ7)</button>
-              <button type="button" class="chip mono dh-quick-target" data-q="EGFP">eGFP</button>
-            </div>
-            <div id="dh-target-result" class="resolver-result-box">
-              <div class="empty-hint mono">点击上方靶点或输入基因名解析氨基酸序列，支持一键导入设计台</div>
-            </div>
+          <div class="dh-subtabs" id="dh-subtabs" role="tablist" aria-label="数据与模型子视图切换">
+            <button type="button" class="dh-subtab-btn active" id="dh-subtab-btn-apis" data-dh-subtab="apis" role="tab" aria-selected="true">
+              实时生物接口与靶点
+            </button>
+            <button type="button" class="dh-subtab-btn" id="dh-subtab-btn-datasets" data-dh-subtab="datasets" role="tab" aria-selected="false">
+              数据资产与目录台账
+            </button>
+            <button type="button" class="dh-subtab-btn" id="dh-subtab-btn-models" data-dh-subtab="models" role="tab" aria-selected="false">
+              模型引擎与代理评测
+            </button>
+            <button type="button" class="dh-subtab-btn" id="dh-subtab-btn-topology" data-dh-subtab="topology" role="tab" aria-selected="false">
+              算力调度与分子骨架
+            </button>
           </div>
         </section>
 
-        <!-- Two-Tier Compute Topology: Lightweight Cloud Control Plane + Colab Heavy Pool -->
-        <section class="panel-surface subview-section" id="dh-compute-tier-panel">
-          <div class="panel-head">
-            <div>
-              <span class="sec-kicker">COMPUTE TIER TOPOLOGY</span>
-              <h2 class="panel-title">双层算力调度与保活拓扑（轻量云端控制面 + Colab 重算池）</h2>
-            </div>
-            <span class="badge mono" id="dh-compute-tier-badge">待同步运行态</span>
-          </div>
-          <div class="subview-body" id="dh-compute-tier-grid"></div>
-        </section>
-
-        <!-- Compiled Engines & Surrogate v2 vs v1 OOD Scorecard -->
-        <div class="two-col-equal">
-          <section class="panel-surface subview-section">
+        <!-- Sub-Tab 1: Live 13-API Interactive Console + Target Protein Resolver -->
+        <div class="dh-subpane" id="dh-subpane-apis">
+          <section class="panel-surface subview-section" id="dh-connector-console">
             <div class="panel-head">
               <div>
-                <span class="sec-kicker">COMPILED ENGINES</span>
-                <h2 class="panel-title">热力学折叠与序列生成内核状态</h2>
+                <span class="sec-kicker">LIVE 13-CONNECTOR BIO-API CONSOLE</span>
+                <h2 class="panel-title">官方生物数据库实时查询控制台（13 个可在线实测 · SSRF 防护 + 文本沙箱）</h2>
+              </div>
+              <div class="inline-search-bar dh-conn-toolbar">
+                <select id="dh-conn-select" class="ctrl-select ctrl-select-compact mono" aria-label="选择实时生物接口"></select>
+                <input
+                  type="search"
+                  id="dh-conn-query"
+                  class="ctrl-input mono"
+                  value="EPO"
+                  aria-label="接口查询词"
+                  placeholder="输入基因符号、UniProt/RefSeq/miRNA ID 或文献关键词..."
+                />
+                <button type="button" class="btn-primary btn-compact" id="btn-dh-conn-run">
+                  实时执行查询
+                </button>
+                <button type="button" class="btn-ghost btn-compact mono" id="btn-dh-conn-ask-agent">
+                  让 Agent 调用
+                </button>
               </div>
             </div>
-            <div class="subview-body" id="dh-engines-grid"></div>
+            <div class="subview-body dh-conn-body">
+              <div id="dh-conn-result" class="resolver-result-box">
+                <div class="empty-hint mono">选择上方任意生物接口并输入检索词（如 EPO、FGF21、NM_000799.4、MIMAT0000421、m1Psi frameshifting），或直接点击下方接口卡片「一键实测」。</div>
+              </div>
+              <div class="dh-connectors-grid" id="dh-connectors-grid"></div>
+            </div>
           </section>
 
+          <!-- Live Target Protein Quick Lookup & 1-Click Import -->
           <section class="panel-surface subview-section">
             <div class="panel-head">
               <div>
-                <span class="sec-kicker">OOD SCORECARD</span>
-                <h2 class="panel-title">Surrogate v2 vs v1 跨数据集泛化评测 (Spearman ρ)</h2>
+                <span class="sec-kicker">LIVE TARGET RESOLVER · 1-CLICK TO STUDIO</span>
+                <h2 class="panel-title">靶点蛋白序列、信号肽拓扑与临床先例聚合解析（支持一键导入设计台）</h2>
+              </div>
+              <div class="inline-search-bar">
+                <input
+                  type="search"
+                  id="dh-target-query"
+                  class="ctrl-input mono"
+                  value="EPO"
+                  aria-label="靶点基因名或 UniProt 编号"
+                  placeholder="输入基因符号或 UniProt 编号 (EPO, FGF21, HER2, Cas9, P01588)..."
+                />
+                <button type="button" class="btn-primary btn-compact" id="btn-resolve-target">
+                  解析靶点
+                </button>
               </div>
             </div>
-            <div class="subview-body" id="dh-scorecard-table-wrap"></div>
-          </section>
-        </div>
-
-        <!-- Modality Scaffolds & Tissue miRNA Atlas -->
-        <div class="two-col-equal">
-          <section class="panel-surface subview-section">
-            <div class="panel-head">
-              <div>
-                <span class="sec-kicker">MODALITY SCAFFOLDS</span>
-                <h2 class="panel-title">三模态标准分子骨架架构 (Linear / circRNA / saRNA)</h2>
+            <div class="subview-body">
+              <div class="chip-group" style="margin-block-end: 10px;">
+                <span class="sec-kicker" style="align-self: center;">常用靶点：</span>
+                <button type="button" class="chip mono dh-quick-target" data-q="EPO">EPO (P01588)</button>
+                <button type="button" class="chip mono dh-quick-target" data-q="FGF21">FGF21</button>
+                <button type="button" class="chip mono dh-quick-target" data-q="ERBB2">HER2 / ERBB2</button>
+                <button type="button" class="chip mono dh-quick-target" data-q="DLL3">DLL3 (Q9NYJ7)</button>
+                <button type="button" class="chip mono dh-quick-target" data-q="EGFP">eGFP</button>
+              </div>
+              <div id="dh-target-result" class="resolver-result-box">
+                <div class="empty-hint mono">点击上方靶点或输入基因名解析氨基酸序列，支持一键导入设计台</div>
               </div>
             </div>
-            <div class="subview-body" id="dh-scaffolds-grid"></div>
-          </section>
-
-          <section class="panel-surface subview-section">
-            <div class="panel-head">
-              <div>
-                <span class="sec-kicker">TISSUE MIRNA ATLAS</span>
-                <h2 class="panel-title">组织特异性内源 miRNA 去靶向开关库</h2>
-              </div>
-            </div>
-            <div class="subview-body" id="dh-mirna-grid"></div>
           </section>
         </div>
 
-        <!-- Wet-Lab Dataset Catalog & Federated Bio-APIs -->
-        <section class="panel-surface subview-section">
-          <div class="panel-head">
-            <div>
-              <span class="sec-kicker">WET-LAB BENCHMARK CATALOG</span>
-              <h2 class="panel-title" id="dh-catalog-title">湿实验基准数据集与外部官方生物接口台账</h2>
+        <!-- Sub-Tab 2: Wet-Lab Benchmark Datasets + Bulk Reference Catalog APIs -->
+        <div class="dh-subpane" id="dh-subpane-datasets" hidden>
+          <section class="panel-surface subview-section">
+            <div class="panel-head">
+              <div>
+                <span class="sec-kicker">WET-LAB BENCHMARK CATALOG</span>
+                <h2 class="panel-title" id="dh-catalog-title">湿实验基准数据集三层许可台账（支持按轨道与关键词检索）</h2>
+              </div>
+              <div class="inline-search-bar">
+                <select id="dh-dataset-filter-track" class="ctrl-select ctrl-select-compact mono" aria-label="许可轨道筛选">
+                  <option value="">全部许可轨道</option>
+                  <option value="commercial_clean">commercial_clean</option>
+                  <option value="commercial_clearance_pending">commercial_clearance_pending</option>
+                  <option value="quarantine_reference">quarantine_reference</option>
+                </select>
+                <input
+                  type="search"
+                  id="dh-dataset-filter-q"
+                  class="ctrl-input mono"
+                  aria-label="数据集搜索"
+                  placeholder="筛选 GEO 编号、化学修饰或读出指标..."
+                />
+              </div>
             </div>
-            <div class="inline-search-bar">
-              <select id="dh-dataset-filter-track" class="ctrl-select ctrl-select-compact mono" aria-label="许可轨道筛选">
-                <option value="">全部许可轨道</option>
-                <option value="commercial_clean">commercial_clean</option>
-                <option value="commercial_clearance_pending">commercial_clearance_pending</option>
-                <option value="quarantine_reference">quarantine_reference</option>
-              </select>
-              <input
-                type="search"
-                id="dh-dataset-filter-q"
-                class="ctrl-input mono"
-                aria-label="数据集搜索"
-                placeholder="筛选 GEO 编号、化学修饰或读出指标..."
-              />
+            <div class="table-scroll table-scroll-tall">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>资产编号 / 名称</th>
+                    <th>模态 · 区段</th>
+                    <th>化学修饰</th>
+                    <th class="num-col">样本规模</th>
+                    <th>实验读出</th>
+                    <th>三层许可轨道</th>
+                  </tr>
+                </thead>
+                <tbody id="dh-datasets-tbody"></tbody>
+              </table>
             </div>
+          </section>
+
+          <section class="panel-surface subview-section">
+            <div class="panel-head">
+              <div>
+                <span class="sec-kicker">FEDERATED &amp; BULK REFERENCE SOURCES</span>
+                <h2 class="panel-title">全量生物接口与静态参考目录登记表（实时查询接口 + 离线批量资产源）</h2>
+              </div>
+            </div>
+            <div class="table-scroll table-scroll-tall">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>接口来源</th>
+                    <th>功能定位</th>
+                    <th>在线实测状态</th>
+                    <th>SPDX 与三层合规轨道</th>
+                  </tr>
+                </thead>
+                <tbody id="dh-catalog-apis-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- Sub-Tab 3: Compiled Engines & Surrogate v2 OOD Scorecard -->
+        <div class="dh-subpane" id="dh-subpane-models" hidden>
+          <div class="two-col-equal">
+            <section class="panel-surface subview-section">
+              <div class="panel-head">
+                <div>
+                  <span class="sec-kicker">COMPILED ENGINES</span>
+                  <h2 class="panel-title">热力学折叠与序列生成内核状态</h2>
+                </div>
+              </div>
+              <div class="subview-body" id="dh-engines-grid"></div>
+            </section>
+
+            <section class="panel-surface subview-section">
+              <div class="panel-head">
+                <div>
+                  <span class="sec-kicker">OOD SCORECARD</span>
+                  <h2 class="panel-title">Surrogate v2 vs v1 跨数据集泛化评测 (Spearman ρ)</h2>
+                </div>
+              </div>
+              <div class="subview-body" id="dh-scorecard-table-wrap"></div>
+            </section>
           </div>
-          <div class="table-scroll table-scroll-tall">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>资产编号 / 名称</th>
-                  <th>模态 · 区段</th>
-                  <th>化学修饰</th>
-                  <th class="num-col">样本规模</th>
-                  <th>实验读出</th>
-                  <th>三层许可轨道</th>
-                </tr>
-              </thead>
-              <tbody id="dh-datasets-tbody"></tbody>
-            </table>
+        </div>
+
+        <!-- Sub-Tab 4: Compute Topology, Modality Scaffolds & Tissue miRNA Atlas -->
+        <div class="dh-subpane" id="dh-subpane-topology" hidden>
+          <section class="panel-surface subview-section" id="dh-compute-tier-panel">
+            <div class="panel-head">
+              <div>
+                <span class="sec-kicker">COMPUTE TIER TOPOLOGY</span>
+                <h2 class="panel-title">双层算力调度与保活拓扑（轻量云端控制面 + Colab 重算池）</h2>
+              </div>
+              <span class="badge mono" id="dh-compute-tier-badge">待同步运行态</span>
+            </div>
+            <div class="subview-body" id="dh-compute-tier-grid"></div>
+          </section>
+
+          <div class="two-col-equal">
+            <section class="panel-surface subview-section">
+              <div class="panel-head">
+                <div>
+                  <span class="sec-kicker">MODALITY SCAFFOLDS</span>
+                  <h2 class="panel-title">三模态标准分子骨架架构 (Linear / circRNA / saRNA)</h2>
+                </div>
+              </div>
+              <div class="subview-body" id="dh-scaffolds-grid"></div>
+            </section>
+
+            <section class="panel-surface subview-section">
+              <div class="panel-head">
+                <div>
+                  <span class="sec-kicker">TISSUE MIRNA ATLAS</span>
+                  <h2 class="panel-title">组织特异性内源 miRNA 去靶向开关库</h2>
+                </div>
+              </div>
+              <div class="subview-body" id="dh-mirna-grid"></div>
+            </section>
           </div>
-        </section>
+        </div>
       </div>
 
       <!-- ===================================================================
            TAB 4: 实验与基准 (Clinical Benchmarks & Wet-Lab Feedback Loop)
            =================================================================== -->
       <div class="tab-view" id="view-benchmarks" hidden>
-        <section class="panel-surface subview-hero">
-          <div class="subview-hero-head">
+        <section class="panel-surface page-header">
+          <div class="page-header-main">
             <div>
               <span class="sec-kicker">CLINICAL BENCHMARKS &amp; WET-LAB LOOP</span>
-              <h1 class="hero-title">已获批/临床参考构建横向对比与湿实验双速校准闭环</h1>
-              <p class="subview-desc">
+              <h1 class="page-title">已获批/临床参考构建横向对比与湿实验双速校准闭环</h1>
+              <p class="page-desc">
                 将当前设计候选或外源序列与公开临床/标准参考序列逐项对比组成差异，并按样本量门槛（N&lt;6 仅切换锚点、N≥6 解锁项目级校准）回流湿实验读数。
               </p>
+            </div>
+            <div class="kpi-row mono">
+              <button type="button" class="btn-ghost mono" id="btn-bench-ask-agent">
+                让 Agent 诊断差值与优化建议 →
+              </button>
             </div>
           </div>
         </section>
@@ -1119,7 +1318,7 @@
           <div class="panel-head">
             <div>
               <span class="sec-kicker">WET-LAB ASSAY INGESTION</span>
-              <h2 class="panel-title">湿实验读数回流与预测-实测一致性散点校核 <span class="mono meta-muted" style="font-size:11px;font-weight:400;">· 本地预览模式</span></h2>
+              <h2 class="panel-title">湿实验读数回流与预测-实测一致性散点校核 <span class="mono meta-muted" style="font-size:12px;font-weight:400;">· 本地预览模式</span></h2>
             </div>
             <div class="export-bar">
               <button type="button" class="btn-ghost mono" id="btn-load-sample-wetlab-small">
@@ -1159,6 +1358,8 @@
         </section>
       </div>
     </main>
+      </div>
+    </div>
 
     <!-- Native Modal Dialog 1: Gateway & Credentials -->
     <dialog id="modal-settings" class="native-dialog" closedby="any" aria-labelledby="dlg-settings-title">
@@ -1294,6 +1495,6 @@
       </div>
     </dialog>
 
-    <script src="./app.js?v=3.0.0"></script>
+    <script src="./app.js?v=4.0.0"></script>
   </body>
 </html>

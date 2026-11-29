@@ -341,16 +341,174 @@ const FALLBACK_SCIENTIFIC_RULES = [
   },
 ];
 
+const LIVE_CONNECTOR_FALLBACK = [
+  {
+    connector_id: "uniprot_rest",
+    source_name: "UniProt",
+    display_name: "UniProtKB REST API",
+    category: "protein",
+    license_spdx: "CC-BY-4.0",
+    license_tier: "commercial_clean",
+    sample_query: "EPO",
+    description_zh: "查询权威蛋白氨基酸序列、信号肽、跨膜拓扑与 Ensembl 映射",
+  },
+  {
+    connector_id: "ensembl_rest",
+    source_name: "Ensembl",
+    display_name: "Ensembl REST API",
+    category: "target",
+    license_spdx: "Apache-2.0",
+    license_tier: "commercial_clean",
+    sample_query: "EPO",
+    description_zh: "解析基因 ENSG 坐标、经典转录本 ENST 与染色体链定位",
+  },
+  {
+    connector_id: "rcsb_pdb_search",
+    source_name: "RCSB_PDB",
+    display_name: "RCSB PDB Search & Core",
+    category: "structure",
+    license_spdx: "CC0-1.0",
+    license_tier: "commercial_clean",
+    sample_query: "erythropoietin",
+    description_zh: "检索 CC0 实验解析 3D 蛋白/Fab 晶体与冷冻电镜结构",
+  },
+  {
+    connector_id: "chembl_rest",
+    source_name: "ChEMBL",
+    display_name: "ChEMBL REST v3 (仅检索)",
+    category: "target",
+    license_spdx: "CC-BY-SA-3.0",
+    license_tier: "lookup_only_sharealike_boundary",
+    sample_query: "erythropoietin",
+    description_zh: "查询生物药/小分子临床阶段先例（CC-BY-SA-3.0 严禁商用导出与训练）",
+  },
+  {
+    connector_id: "opentargets_graphql",
+    source_name: "OpenTargets",
+    display_name: "Open Targets GraphQL v4",
+    category: "target",
+    license_spdx: "CC0-1.0_Public_Platform",
+    license_tier: "commercial_clean",
+    sample_query: "EPO",
+    description_zh: "查询靶点-疾病关联数量与抗体/生物药可成药性（支持基因符号自动转 ENSG）",
+  },
+  {
+    connector_id: "clinicaltrials_v2",
+    source_name: "ClinicalTrials.gov",
+    display_name: "ClinicalTrials.gov REST v2",
+    category: "literature",
+    license_spdx: "US-Public-Domain",
+    license_tier: "commercial_clean",
+    sample_query: "mRNA cancer vaccine",
+    description_zh: "检索美国临床试验注册局试验编号与推进状态（外源文本隔离）",
+  },
+  {
+    connector_id: "gtex_v2",
+    source_name: "GTEx",
+    display_name: "GTEx Portal v2 TPM",
+    category: "expression",
+    license_spdx: "Public_Aggregate_TPM",
+    license_tier: "commercial_clean",
+    sample_query: "FGF21",
+    description_zh: "查询人体 54 组织中位表达 TPM 与肝脏基线（严禁查询成熟 miRNA）",
+  },
+  {
+    connector_id: "alphafold_db",
+    source_name: "AlphaFoldDB",
+    display_name: "AlphaFold DB 3D 结构置信度",
+    category: "structure",
+    license_spdx: "CC-BY-4.0",
+    license_tier: "commercial_clean",
+    sample_query: "P01588",
+    description_zh: "获取蛋白全长 pLDDT 结构置信度与无序区比例（支持基因名自动解析）",
+  },
+  {
+    connector_id: "human_protein_atlas",
+    source_name: "HumanProteinAtlas",
+    display_name: "Human Protein Atlas (仅检索)",
+    category: "expression",
+    license_spdx: "CC-BY-SA-3.0",
+    license_tier: "lookup_only_sharealike_boundary",
+    sample_query: "EPO",
+    description_zh: "查询亚细胞/分泌定位与组织特异性（CC-BY-SA-3.0 严禁商用导出与 miRNA）",
+  },
+  {
+    connector_id: "europepmc_rest",
+    source_name: "EuropePMC",
+    display_name: "EuropePMC 许可防火墙",
+    category: "literature",
+    license_spdx: "CC0-1.0_Metadata",
+    license_tier: "commercial_clean",
+    sample_query: "m1Psi ribosomal frameshifting",
+    description_zh: "核验文献 OA 状态、SPDX 许可与商用洁净准入",
+  },
+  {
+    connector_id: "ncbi_eutils",
+    source_name: "NCBI_Eutils",
+    display_name: "NCBI E-utilities RefSeq FASTA",
+    category: "rna",
+    license_spdx: "US-Public-Domain",
+    license_tier: "commercial_clean",
+    sample_query: "NM_000799.4",
+    description_zh: "直接拉取 RefSeq / GenBank 权威参考核酸 FASTA 序列（如 NM_000799.4）",
+  },
+  {
+    connector_id: "rnacentral_rest",
+    source_name: "RNAcentral",
+    display_name: "RNAcentral REST API",
+    category: "rna",
+    license_spdx: "CC0-1.0_with_upstream_terms",
+    license_tier: "commercial_clean",
+    sample_query: "MIMAT0000421",
+    description_zh: "校验成熟 miRNA（如 MIMAT0000421）及 ncRNA 的准确序列与 URS 编号",
+  },
+  {
+    connector_id: "openalex_works",
+    source_name: "OpenAlex",
+    display_name: "OpenAlex 学术元数据索引",
+    category: "literature",
+    license_spdx: "CC0-1.0",
+    license_tier: "commercial_clean",
+    sample_query: "mRNA codon optimization 2025",
+    description_zh: "按引用热度检索 CC0 学术文献、预印本与开放获取许可状态（2024–2026）",
+  },
+];
+
 const FALLBACK_DATA_HUB = {
   catalog_id: "mRNAx_Data_Hub_Catalog_v2",
   summary_counts: {
     datasets_count: 34,
-    external_apis_count: 20,
+    external_apis_count: 21,
+    live_executable_apis_count: 13,
     engines_and_models_count: 11,
     master_catalog_v12_rows_unified: 114,
     commercial_clean_datasets: 26,
     pending_or_quarantined_datasets: 8,
   },
+  live_connectors: LIVE_CONNECTOR_FALLBACK,
+  external_apis: [
+    ...LIVE_CONNECTOR_FALLBACK.map((c) => ({
+      api_id: c.connector_id,
+      connector_id: c.connector_id,
+      source_name: c.source_name,
+      display_name: c.display_name,
+      role: c.description_zh,
+      license_spdx: c.license_spdx,
+      license_tier: c.license_tier,
+      verified_status: "ok",
+      live_executable: true,
+      sample_query: c.sample_query,
+      category: c.category,
+    })),
+    { api_id: "stanford_rmdb", source_name: "RMDB", display_name: "Stanford RMDB (RNA Mapping DB)", role: "化学探测 SHAPE / DMS 反应性批量归档参考", license_spdx: "CC0-1.0", license_tier: "commercial_clean", verified_status: "ok", live_executable: false },
+    { api_id: "attract_rbp_db", source_name: "ATtRACT", display_name: "ATtRACT RBP 基序数据库", role: "RNA 结合蛋白 PWMs / RBP 结合基序参考表", license_spdx: "CC-BY-4.0", license_tier: "commercial_clean", verified_status: "ok", live_executable: false },
+    { api_id: "mirbase_mature_catalog", source_name: "miRBase", display_name: "miRBase 成熟体目录", role: "人源成熟 miRNA 权威序列目录", license_spdx: "CC0-1.0", license_tier: "commercial_clean", verified_status: "ok", live_executable: false },
+    { api_id: "targetscan_seed_rules", source_name: "TargetScan", display_name: "TargetScan Seed 配对原理参考", role: "仅作种子区碱基热力学第一性原理校验参考", license_spdx: "Lookup_Reference_Only_First_Principles_Seed_Math", license_tier: "lookup_only_sharealike_boundary", verified_status: "reference_documented", live_executable: false },
+    { api_id: "fantom5_srna_atlas", source_name: "FANTOM5", display_name: "FANTOM5 sRNA 图谱", role: "组织富集 miRNA 丰度排序依据", license_spdx: "CC-BY-4.0", license_tier: "commercial_clean", verified_status: "ok", live_executable: false },
+    { api_id: "ncbi_datasets_v2", source_name: "NCBI_Datasets", display_name: "NCBI Datasets v2", role: "批量转录组/基因组参考集检索", license_spdx: "US-Public-Domain", license_tier: "commercial_clean", verified_status: "ok", live_executable: false },
+    { api_id: "ena_filereport_api", source_name: "ENA_Portal", display_name: "EMBL-EBI ENA Portal", role: "核酸测序原始元数据与样本追踪", license_spdx: "EMBL-EBI_Open_Terms_Subject_To_Submitter", license_tier: "commercial_clean", verified_status: "ok", live_executable: false },
+    { api_id: "fda_gsrs_unii", source_name: "FDA_GSRS", display_name: "FDA GSRS / UNII", role: "已上市核酸/脂质成分物质注册表", license_spdx: "US-Public-Domain", license_tier: "commercial_clean", verified_status: "ok", live_executable: false },
+  ],
   engines_and_models: [
     { id: "lineardesign", name: "LinearDesign C++ Core", role: "CDS MFE×CAI 精确格点动态规划", license_track: "research_max", status: "ready" },
     { id: "viennarna", name: "ViennaRNA 2.6+", role: "配分函数 bpp 与滑窗热力学折叠", license_track: "research_max", status: "ready" },
@@ -483,6 +641,8 @@ function isTrustedApiOrigin(candidateUrl) {
 const state = {
   theme: "light",
   activeTab: "studio",
+  navRailCollapsed: false,
+  dataHubSubtab: "apis",
   studioState: "empty",
   activeCanvasTab: "overview",
   modality: "linear_mrna",
@@ -494,6 +654,7 @@ const state = {
   modelPickerQuery: "",
   configGeneration: 0,
   statusRequestSeq: 0,
+  connectorRequestSeq: 0,
   sessionEpoch: 1,
   turnSequence: 0,
   appliedTurnSequence: 0,
@@ -981,6 +1142,43 @@ function applyTheme(themeName) {
   }
 }
 
+function toggleNavRail(forcedCollapsed = null, { persist = true } = {}) {
+  const next = forcedCollapsed === null ? !Boolean(state.navRailCollapsed) : Boolean(forcedCollapsed);
+  state.navRailCollapsed = next;
+  const shell = document.getElementById("app-shell");
+  if (shell) {
+    if (shell.dataset) shell.dataset.railCollapsed = String(next);
+    if (typeof shell.setAttribute === "function") shell.setAttribute("data-rail-collapsed", String(next));
+  }
+  const btn = document.getElementById("btn-toggle-nav-rail");
+  if (btn && typeof btn.setAttribute === "function") {
+    btn.setAttribute("aria-expanded", String(!next));
+  }
+  if (persist) {
+    safeStorageSet("local", "mrnax_rail_collapsed", String(next));
+  }
+  return next;
+}
+
+function switchDataHubSubtab(tabName) {
+  const valid = ["apis", "datasets", "models", "topology"];
+  const next = valid.includes(tabName) ? tabName : "apis";
+  state.dataHubSubtab = next;
+  for (const key of valid) {
+    const btn = document.getElementById(`dh-subtab-btn-${key}`);
+    const pane = document.getElementById(`dh-subpane-${key}`);
+    if (btn) {
+      if (btn.classList && typeof btn.classList.toggle === "function") {
+        btn.classList.toggle("active", key === next);
+      }
+      if (typeof btn.setAttribute === "function") {
+        btn.setAttribute("aria-selected", String(key === next));
+      }
+    }
+    if (pane) pane.hidden = key !== next;
+  }
+}
+
 function switchWorkspaceTab(tabName) {
   const validTabs = ["studio", "rules", "data-hub", "benchmarks"];
   const next = validTabs.includes(tabName) ? tabName : "studio";
@@ -996,6 +1194,25 @@ function switchWorkspaceTab(tabName) {
     const vEl = document.getElementById(domId);
     if (vEl) vEl.hidden = key !== next;
   }
+  const shell = document.getElementById("app-shell");
+  if (shell) {
+    if (shell.dataset) shell.dataset.activeTab = next;
+    if (typeof shell.setAttribute === "function") shell.setAttribute("data-active-tab", next);
+  }
+  const crumbEl = document.getElementById("context-view-crumb");
+  if (crumbEl) {
+    const labels = {
+      studio: "设计台",
+      rules: "规律库",
+      "data-hub": "数据与模型",
+      benchmarks: "实验与基准",
+    };
+    crumbEl.textContent = labels[next] || "设计台";
+  }
+  const globalBar = document.getElementById("global-agent-bar");
+  if (globalBar) {
+    globalBar.hidden = next === "studio";
+  }
   if (typeof document.querySelectorAll === "function") {
     document.querySelectorAll("#primary-nav-tabs .nav-tab").forEach((btn) => {
       const active = Boolean(btn.dataset && btn.dataset.tab === next);
@@ -1008,6 +1225,7 @@ function switchWorkspaceTab(tabName) {
     loadScientificRules();
     runLiteratureSearch();
   } else if (next === "data-hub" && !state.dataHubCache) {
+    renderDataHub(FALLBACK_DATA_HUB);
     loadDataHubCatalog();
   } else if (next === "benchmarks") {
     syncBenchmarkSelectedLabel();
@@ -1304,6 +1522,7 @@ async function loadLiveModelCatalog(refresh = false) {
       }
       syncModelTriggerButton();
       if (state.modelPickerOpen) renderModelPickerPopover();
+      updateHeroPulseCounts();
       return cat;
     }
   } catch {
@@ -1468,6 +1687,38 @@ function askAgentPrompt(promptText, { autoSend = true, readOnlyExplanation = tru
   }
   if (typeof input.focus === "function") input.focus();
   return null;
+}
+
+function askAgentFromContext(promptText, { autoSend = true, readOnlyExplanation = true } = {}) {
+  const prompt = String(promptText || "").trim();
+  if (!prompt) return null;
+  switchWorkspaceTab("studio");
+  return askAgentPrompt(prompt, { autoSend, readOnlyExplanation });
+}
+
+function updateHeroPulseCounts(hubObj = null, rulesObj = null) {
+  const hub = hubObj || state.dataHubCache || FALLBACK_DATA_HUB;
+  const sc = hub.summary_counts || {};
+  const rulesEl = document.getElementById("pulse-rules-count");
+  if (rulesEl && rulesObj && rulesObj.total_available) {
+    rulesEl.textContent = `${rulesObj.total_available} 条科学规律`;
+  }
+  const apisEl = document.getElementById("pulse-apis-count");
+  if (apisEl) {
+    const liveCnt = sc.live_executable_apis_count || (Array.isArray(hub.live_connectors) ? hub.live_connectors.length : 13);
+    apisEl.textContent = `${liveCnt} 个实时生物接口`;
+  }
+  const dsEl = document.getElementById("pulse-datasets-count");
+  if (dsEl) {
+    const dsCnt = sc.datasets_count || (Array.isArray(hub.datasets) ? hub.datasets.length : 34);
+    dsEl.textContent = `${dsCnt} 组三层洁净基准`;
+  }
+  const mdlEl = document.getElementById("pulse-models-count");
+  if (mdlEl) {
+    const provs = getSupportedProviderList();
+    const totalModels = provs.reduce((acc, p) => acc + getModelsForProvider(p).length, 0);
+    mdlEl.textContent = `${provs.length} 平台 · ${totalModels} 模型`;
+  }
 }
 
 function renderMetricsExplorer(cand) {
@@ -2076,6 +2327,8 @@ function getCredentialsForOrigin(targetOrigin) {
 function initConfig() {
   const savedTheme = safeStorageGet("local", "mrnax_theme");
   applyTheme(savedTheme === "graphite" ? "graphite" : "light");
+  const savedRailCollapsed = safeStorageGet("local", "mrnax_rail_collapsed") === "true";
+  toggleNavRail(savedRailCollapsed, { persist: false });
 
   const url = new URL(window.location.href);
   const hasQueryApiParam = url.searchParams.has("api");
@@ -5889,6 +6142,7 @@ function humanizeRuleGrade(grade) {
 function renderRulesAtlas(payload) {
   const listEl = document.getElementById("rules-list");
   const sumStrip = document.getElementById("rules-summary-strip");
+  updateHeroPulseCounts(null, payload);
   if (!listEl) return;
 
   const rules = Array.isArray(payload && payload.rules) ? payload.rules : [];
@@ -5947,7 +6201,12 @@ function renderRulesAtlas(payload) {
           </div>
           <div class="rule-effect mono">${escapeHtml(r.effect_size_summary || r.summary || "")}</div>
           ${failures ? `<ul class="rule-failures">${failures}</ul>` : ""}
-          ${citations ? `<div class="rule-citations">${citations}</div>` : ""}
+          <div class="rule-card-foot">
+            <div class="rule-citations">${citations || `<span class="mono meta-muted">内源定量验证集</span>`}</div>
+            <button type="button" class="btn-ask-inline" data-rule-ask="${escapeHtml(r.rule_id)}">
+              问 Agent 解释 →
+            </button>
+          </div>
         </article>
       `;
     })
@@ -6126,6 +6385,53 @@ function renderLiteratureResults(lit, box) {
   `;
 }
 
+async function runOpenAlexSearch() {
+  const q = (document.getElementById("rules-lit-query")?.value || "mRNA codon optimization 2025").trim();
+  const box = document.getElementById("rules-lit-results");
+  if (!box || !q) return;
+  const reqGen = state.configGeneration;
+  const reqOrigin = normalizeOrigin(state.apiBase);
+  box.innerHTML = `<div class="empty-hint mono"><span class="spin"></span> 正在从 OpenAlex 实时检索 CC0 学术文献索引…</div>`;
+  try {
+    const res = await apiFetch("/api/v1/connectors/query", {
+      method: "POST",
+      includeAuth: false,
+      explicitApiBase: reqOrigin,
+      body: JSON.stringify({ connector_id: "openalex_works", query: q, limit: 6, allow_network: true }),
+    });
+    if (reqGen !== state.configGeneration || reqOrigin !== normalizeOrigin(state.apiBase)) return;
+    const works = Array.isArray(res?.summary?.works) ? res.summary.works : [];
+    const cards = works
+      .map((w) => {
+        const title = extractSandboxedText(w.title_sandboxed) || w.openalex_id || "Work";
+        const journal = extractSandboxedText(w.journal_sandboxed) || w.journal || "";
+        const doiId = String(w.doi || "").replace(/^https?:\/\/doi\.org\//i, "");
+        const doiLink = doiId ? renderSafeExternalLink(buildVerifiedCitationUrl("doi", doiId), `DOI:${doiId}`) : "";
+        return `
+          <div class="mini-card">
+            <div class="mini-card-head">
+              <span class="badge ${w.commercial_clean_article_eligible ? "ok" : "teal"} mono">
+                ${w.commercial_clean_article_eligible ? "OA 商业可用" : escapeHtml(w.oa_license || (w.is_oa ? "Open Access" : "元数据"))}
+              </span>
+              <span class="mono meta-muted">${escapeHtml(w.publication_year || "")} · 引用 ${escapeHtml(w.cited_by_count ?? 0)}</span>
+            </div>
+            <div style="font-weight:600; font-size:13.5px;">${escapeHtml(title)}</div>
+            <div class="mono meta-muted" style="font-size:12px;">${escapeHtml(journal)}</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">${doiLink}</div>
+          </div>
+        `;
+      })
+      .join("");
+    box.innerHTML = `
+      <div class="mono meta-muted" style="margin-block-end:8px;">OpenAlex (CC0-1.0) · 延迟 ${escapeHtml(res?.elapsed_ms ?? "—")} ms · 共命中 ${escapeHtml(res?.summary?.total_hits ?? works.length)} 篇</div>
+      <div class="info-grid-cards">${cards || '<div class="empty-hint mono">无匹配 OpenAlex 论文</div>'}</div>
+    `;
+  } catch (err) {
+    if (reqGen !== state.configGeneration || reqOrigin !== normalizeOrigin(state.apiBase)) return;
+    box.innerHTML = `<div class="empty-hint mono" style="color:var(--err);">OpenAlex 查询失败：${escapeHtml(err?.message || "网络异常")}</div>`;
+  }
+}
+
 /* ============================================================================
    TAB 3: Data Hub, OOD Scorecard, Modality/miRNA Atlas & Target Resolver
    ============================================================================ */
@@ -6279,16 +6585,221 @@ function renderComputeTierCards(statusObj = state.systemStatus) {
   `;
 }
 
+function formatBioSummaryValue(val) {
+  if (val == null || val === "") return "—";
+  if (typeof val === "boolean") return val ? "是 (true)" : "否 (false)";
+  if (typeof val === "number" || typeof val === "string") return String(val);
+  if (Array.isArray(val)) {
+    if (!val.length) return "空列表 []";
+    return val
+      .slice(0, 5)
+      .map((item) => {
+        if (item == null) return "—";
+        if (typeof item !== "object") return String(item);
+        if (item.untrusted_external_data) return extractSandboxedText(item);
+        if (item.pdb_id) return `${item.pdb_id} (${item.resolution_angstrom || "?"}Å)`;
+        if (item.chembl_id) return `${item.chembl_id}: ${item.pref_name || ""}`;
+        if (item.nct_id) return `${item.nct_id} [${item.overall_status || ""}]`;
+        if (item.openalex_id) return `${extractSandboxedText(item.title_sandboxed).slice(0, 48)} (${item.publication_year || ""})`;
+        if (item.tissue) return `${item.tissue}: ${item.median_tpm} TPM`;
+        if (item.start != null && item.end != null) return `${item.start}..${item.end}`;
+        return JSON.stringify(item);
+      })
+      .join(" | ");
+  }
+  if (val.untrusted_external_data || val.text_excerpt || val.wrapped_payload) {
+    return extractSandboxedText(val);
+  }
+  return JSON.stringify(val);
+}
+
+function renderDataHubConnectors(hub) {
+  const connectors =
+    Array.isArray(hub?.live_connectors) && hub.live_connectors.length
+      ? hub.live_connectors
+      : LIVE_CONNECTOR_FALLBACK;
+  const sel = document.getElementById("dh-conn-select");
+  if (sel) {
+    const prevVal = String(sel.value || "").trim();
+    sel.innerHTML = connectors
+      .map(
+        (c) =>
+          `<option value="${escapeHtml(c.connector_id)}">${escapeHtml(c.display_name || c.source_name)} (${escapeHtml(c.license_spdx)})</option>`
+      )
+      .join("");
+    if (prevVal && connectors.some((c) => c.connector_id === prevVal)) {
+      sel.value = prevVal;
+    } else if (connectors.length) {
+      sel.value = connectors[0].connector_id;
+    }
+  }
+
+  const grid = document.getElementById("dh-connectors-grid");
+  if (grid) {
+    grid.innerHTML = connectors
+      .map((c) => {
+        const isSA = c.license_tier === "lookup_only_sharealike_boundary";
+        const tierCls = isSA ? "warn" : "ok";
+        const tierLabel = isSA ? "仅检索 ShareAlike" : "商用洁净 Clean";
+        const sample = c.sample_query || "EPO";
+        return `
+          <article class="dh-conn-card">
+            <div class="dh-conn-card-top">
+              <div>
+                <h3 class="dh-conn-title">${escapeHtml(c.display_name || c.source_name)}</h3>
+                <div class="mono meta-muted" style="font-size:11.5px;">${escapeHtml(c.connector_id)} · ${escapeHtml(c.license_spdx)}</div>
+              </div>
+              <span class="badge mono ${tierCls}">${escapeHtml(tierLabel)}</span>
+            </div>
+            <p class="dh-conn-desc">${escapeHtml(c.description_zh || "")}</p>
+            <div class="dh-conn-foot">
+              <button
+                type="button"
+                class="btn-ask-inline mono"
+                data-conn-test="${escapeHtml(c.connector_id)}"
+                data-conn-query="${escapeHtml(sample)}"
+              >
+                一键实测 · ${escapeHtml(sample)}
+              </button>
+              <button
+                type="button"
+                class="chip mono"
+                data-conn-fill="${escapeHtml(c.connector_id)}"
+                data-conn-query="${escapeHtml(sample)}"
+              >
+                填入试算
+              </button>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  const apisTbody = document.getElementById("dh-catalog-apis-tbody");
+  if (apisTbody) {
+    const allApis =
+      Array.isArray(hub?.external_apis) && hub.external_apis.length
+        ? hub.external_apis
+        : FALLBACK_DATA_HUB.external_apis;
+    apisTbody.innerHTML = allApis
+      .map((a) => {
+        const isLive = Boolean(a.live_executable);
+        const trk = a.license_tier || "unverified_license";
+        const cls = trk === "commercial_clean" ? "ok" : "warn";
+        return `
+          <tr>
+            <td>
+              <div style="font-weight:600;">${escapeHtml(a.display_name || a.source_name || a.api_id)}</div>
+              <div class="mono meta-muted" style="font-size:11.5px;">${escapeHtml(a.api_id || "")}</div>
+            </td>
+            <td style="white-space:normal; max-inline-size:360px;">${escapeHtml(a.role || "")}</td>
+            <td><span class="badge mono ${isLive ? "ok" : ""}">${isLive ? "实时可执行接口" : "静态目录/批量参照"}</span></td>
+            <td><span class="badge mono ${cls}">${escapeHtml(trk)} (${escapeHtml(a.license_spdx || "")})</span></td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+}
+
+async function runLiveBioConnector(connectorId = null, customQuery = null) {
+  const sel = document.getElementById("dh-conn-select");
+  const qInput = document.getElementById("dh-conn-query");
+  const box = document.getElementById("dh-conn-result");
+  const cid = String(connectorId || (sel && sel.value) || "uniprot_rest").trim();
+  const q = String(customQuery != null ? customQuery : (qInput && qInput.value) || "").trim();
+  if (sel && connectorId) sel.value = cid;
+  if (qInput && customQuery != null) qInput.value = q;
+  if (!box) return null;
+
+  const reqSeq = (state.connectorRequestSeq = (state.connectorRequestSeq || 0) + 1);
+  if (!q) {
+    box.innerHTML = `<div class="mono" style="color:var(--warn);">请输入非空查询词（例如 EPO、FGF21、NM_000799.4 或 MIMAT0000421）。</div>`;
+    return null;
+  }
+
+  const reqGen = state.configGeneration;
+  const reqOrigin = normalizeOrigin(state.apiBase);
+  box.innerHTML = `<div class="mono meta-muted"><span class="spin"></span> 正在向官方接口 ${escapeHtml(cid)} 查询「${escapeHtml(q)}」…</div>`;
+
+  try {
+    const res = await apiFetch("/api/v1/connectors/query", {
+      method: "POST",
+      includeAuth: false,
+      explicitApiBase: reqOrigin,
+      body: JSON.stringify({ connector_id: cid, query: q, limit: 5, allow_network: true }),
+    });
+    if (
+      reqSeq !== state.connectorRequestSeq ||
+      reqGen !== state.configGeneration ||
+      reqOrigin !== normalizeOrigin(state.apiBase)
+    ) {
+      return null;
+    }
+    const isShareAlike =
+      res?.license_tier === "lookup_only_sharealike_boundary" || Boolean(res?.export_blocked_sharealike);
+    const tierBadge = isShareAlike
+      ? `<span class="badge warn mono">仅检索 ShareAlike · 严禁商用导出与训练</span>`
+      : `<span class="badge ok mono">commercial_clean · 可商用证据</span>`;
+    const saNotice = isShareAlike
+      ? `<div class="notice-banner" style="margin-block-start:8px;"><strong>Clean-Room 隔离提示：</strong>该数据源遵循 <code>${escapeHtml(res.license_spdx || "CC-BY-SA-3.0")}</code>，仅作页面只读检索对照，系统已物理阻断其进入商业训练集与外部重分发包。</div>`
+      : "";
+    const summEntries = Object.entries(res?.summary || {}).slice(0, 12);
+    const kvHtml = summEntries
+      .map(
+        ([k, v]) => `
+        <div class="dh-conn-kv">
+          <div class="dh-conn-kv-k mono">${escapeHtml(k)}</div>
+          <div class="dh-conn-kv-v">${escapeHtml(formatBioSummaryValue(v))}</div>
+        </div>
+      `
+      )
+      .join("");
+    box.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+          <strong style="font-size:14.5px;">${escapeHtml(res.display_name || res.source_name || cid)}</strong>
+          <span class="badge mono">${escapeHtml(res.license_spdx || "")}</span>
+          ${tierBadge}
+        </div>
+        <span class="kpi-pill mono">耗时 <strong>${escapeHtml(res.elapsed_ms ?? "—")} ms</strong></span>
+      </div>
+      ${saNotice}
+      <div class="dh-conn-kv-grid">${kvHtml || '<div class="meta-muted mono">无结构化摘要字段</div>'}</div>
+      <details style="margin-top:8px;">
+        <summary class="mono" style="cursor:pointer; font-size:12.5px; color:var(--accent);">查看完整受控响应 JSON（含 SHA-256 存证与防注入沙箱标记）</summary>
+        <pre class="dh-conn-json mono">${escapeHtml(JSON.stringify(res, null, 2))}</pre>
+      </details>
+    `;
+    return res;
+  } catch (err) {
+    if (
+      reqSeq !== state.connectorRequestSeq ||
+      reqGen !== state.configGeneration ||
+      reqOrigin !== normalizeOrigin(state.apiBase)
+    ) {
+      return null;
+    }
+    box.innerHTML = `<div class="mono" style="color:var(--err);">接口查询被拦截或失败 (${escapeHtml(cid)}): ${escapeHtml(err?.message || "请求异常")}</div>`;
+    return null;
+  }
+}
+
 function renderDataHub(hub) {
   renderComputeTierCards(state.systemStatus);
+  renderDataHubConnectors(hub);
+  updateHeroPulseCounts(hub, null);
   const sumEl = document.getElementById("dh-summary-strip");
   const sc = (hub && hub.summary_counts) || FALLBACK_DATA_HUB.summary_counts;
   if (sumEl) {
+    const liveCnt = sc.live_executable_apis_count ?? (Array.isArray(hub?.live_connectors) ? hub.live_connectors.length : 13);
+    const totalApis = sc.external_apis_count ?? 21;
     sumEl.innerHTML = `
       <span class="kpi-pill">湿实验基准表 <strong>${escapeHtml(sc.datasets_count ?? 34)}</strong></span>
       <span class="kpi-pill">统一台账条目 <strong>${escapeHtml(sc.master_catalog_v12_rows_unified ?? 114)}</strong></span>
       <span class="kpi-pill">商业洁净资产 <strong>${escapeHtml(sc.commercial_clean_datasets ?? 26)}</strong></span>
-      <span class="kpi-pill">外部生物接口 <strong>${escapeHtml(sc.external_apis_count ?? 20)}</strong></span>
+      <span class="kpi-pill">实时可执行接口 <strong>${escapeHtml(liveCnt)}</strong> / ${escapeHtml(totalApis)}</span>
     `;
   }
 
@@ -8361,7 +8872,55 @@ function wireEvents() {
     }, 1500);
   });
 
-  // Tab 2: Rules & Literature Events
+  // Direction D: Left Nav Rail Collapse + Global Cross-Page Agent Bar + Hero Pulse Strip
+  document.getElementById("btn-toggle-nav-rail")?.addEventListener("click", () => {
+    toggleNavRail();
+  });
+  const submitGlobalAgentBar = () => {
+    const inp = document.getElementById("global-agent-input");
+    const raw = String((inp && inp.value) || "").trim();
+    if (!raw || state.inFlight) return;
+    if (inp) inp.value = "";
+    const isMut = typeof hasExplicitMutationIntent === "function" ? hasExplicitMutationIntent(raw) : false;
+    askAgentFromContext(raw, { autoSend: true, readOnlyExplanation: !isMut });
+  };
+  document.getElementById("btn-global-agent-send")?.addEventListener("click", submitGlobalAgentBar);
+  document.getElementById("global-agent-input")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      submitGlobalAgentBar();
+    }
+  });
+  if (typeof document.addEventListener === "function") {
+    document.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && String(e.key || "").toLowerCase() === "k") {
+        e.preventDefault();
+        if (state.activeTab === "studio") {
+          document.getElementById("input-utterance")?.focus?.();
+        } else {
+          document.getElementById("global-agent-input")?.focus?.();
+        }
+      }
+    });
+  }
+  document.getElementById("hero-pulse-strip")?.addEventListener("click", (e) => {
+    const tile = e?.target?.closest?.("[data-jump-tab]");
+    if (tile) {
+      const targetTab = tile.dataset?.jumpTab || "studio";
+      const targetSub = tile.dataset?.jumpSubtab || "";
+      switchWorkspaceTab(targetTab);
+      if (targetTab === "data-hub" && targetSub) {
+        switchDataHubSubtab(targetSub);
+      }
+      return;
+    }
+    const mdlTile = e?.target?.closest?.("#btn-pulse-open-models");
+    if (mdlTile) {
+      toggleModelPickerPopover(true);
+    }
+  });
+
+  // Tab 2: Rules & Literature Events + OpenAlex + Ask Agent
   ["rules-filter-modality", "rules-filter-region", "rules-filter-grade", "rules-chk-debunked"].forEach((id) => {
     document.getElementById(id)?.addEventListener("change", loadScientificRules);
   });
@@ -8375,14 +8934,82 @@ function wireEvents() {
   });
   document.getElementById("btn-rules-refresh")?.addEventListener("click", loadScientificRules);
   document.getElementById("btn-rules-lit-search")?.addEventListener("click", runLiteratureSearch);
+  document.getElementById("btn-rules-openalex-search")?.addEventListener("click", runOpenAlexSearch);
   document.getElementById("rules-lit-query")?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
       runLiteratureSearch();
     }
   });
+  document.getElementById("rules-list")?.addEventListener("click", (e) => {
+    const btn = e?.target?.closest?.("[data-rule-ask]");
+    if (!btn || state.inFlight) return;
+    const ruleId = btn.dataset?.ruleAsk || "";
+    const rulesArr = state.rulesCache?.rules || FALLBACK_SCIENTIFIC_RULES;
+    const matched = rulesArr.find((r) => r.rule_id === ruleId);
+    const label = matched ? `${matched.title_zh || ruleId} (${ruleId})` : ruleId;
+    askAgentFromContext(
+      `请详细解释序列工程规律「${label}」的定量依据、适用生物场景、边界反例，以及在当前平台中它是作为硬约束还是软参考？`,
+      { autoSend: true, readOnlyExplanation: true }
+    );
+  });
 
-  // Tab 3: Data Hub & Resolver Events
+  // Tab 3: Data Hub Sub-Tabs, 13-API Interactive Console & Target Resolver Events
+  document.getElementById("dh-subtabs")?.addEventListener("click", (e) => {
+    const btn = e?.target?.closest?.("[data-dh-subtab]");
+    if (!btn) return;
+    switchDataHubSubtab(btn.dataset?.dhSubtab || "apis");
+  });
+  document.getElementById("dh-conn-select")?.addEventListener("change", (e) => {
+    const cid = String(e?.target?.value || "");
+    const connectors =
+      Array.isArray(state.dataHubCache?.live_connectors) && state.dataHubCache.live_connectors.length
+        ? state.dataHubCache.live_connectors
+        : LIVE_CONNECTOR_FALLBACK;
+    const spec = connectors.find((c) => c.connector_id === cid);
+    const qInput = document.getElementById("dh-conn-query");
+    if (spec && qInput) {
+      qInput.placeholder = `示例: ${spec.sample_query}`;
+      const cur = String(qInput.value || "").trim();
+      const isOtherSample = !cur || connectors.some((c) => c.sample_query === cur);
+      if (isOtherSample) {
+        qInput.value = spec.sample_query;
+      }
+    }
+  });
+  document.getElementById("btn-dh-conn-run")?.addEventListener("click", () => runLiveBioConnector());
+  document.getElementById("dh-conn-query")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runLiveBioConnector();
+    }
+  });
+  document.getElementById("btn-dh-conn-ask-agent")?.addEventListener("click", () => {
+    if (state.inFlight) return;
+    const cid = document.getElementById("dh-conn-select")?.value || "uniprot_rest";
+    const q = (document.getElementById("dh-conn-query")?.value || "EPO").trim() || "EPO";
+    askAgentFromContext(
+      `请调用 query_bio_database 工具（connector_id=${cid}, query=${JSON.stringify(q)}）实时检索该官方生物数据库，并用大白话解读返回值及商业洁净/ShareAlike 合规边界。`,
+      { autoSend: true, readOnlyExplanation: true }
+    );
+  });
+  document.getElementById("dh-connectors-grid")?.addEventListener("click", (e) => {
+    const testBtn = e?.target?.closest?.("[data-conn-test]");
+    if (testBtn) {
+      runLiveBioConnector(testBtn.dataset?.connTest, testBtn.dataset?.connQuery || "EPO");
+      return;
+    }
+    const fillBtn = e?.target?.closest?.("[data-conn-fill]");
+    if (fillBtn) {
+      const sel = document.getElementById("dh-conn-select");
+      const qEl = document.getElementById("dh-conn-query");
+      if (sel) sel.value = fillBtn.dataset?.connFill || "uniprot_rest";
+      if (qEl) {
+        qEl.value = fillBtn.dataset?.connQuery || "EPO";
+        qEl.focus?.();
+      }
+    }
+  });
   document.getElementById("btn-resolve-target")?.addEventListener("click", () => resolveTargetProteinInHub());
   document.getElementById("dh-target-query")?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
@@ -8403,6 +9030,16 @@ function wireEvents() {
     state.userChoseBenchChem = true;
   });
   document.getElementById("btn-run-clinical-bench")?.addEventListener("click", runClinicalBenchmarkCompare);
+  document.getElementById("btn-bench-ask-agent")?.addEventListener("click", () => {
+    if (state.inFlight) return;
+    const lbl = document.getElementById("bench-selected-label")?.textContent || "当前序列";
+    const mod = document.getElementById("bench-modality")?.value || state.modality || "linear_mrna";
+    const chem = document.getElementById("bench-chemistry")?.value || "m1psi";
+    askAgentFromContext(
+      `请调用 benchmark_against_clinical，结合临床参照（如 BNT162b2 / mRNA-1273 / ARCT-154）剖析「${lbl}」（模态=${mod}, 修饰=${chem}）在全长 GC、CDS GC3 与 U4+ 滑移串上的差异及合理工程改进方向。`,
+      { autoSend: true, readOnlyExplanation: true }
+    );
+  });
   document.getElementById("btn-load-sample-wetlab-small")?.addEventListener("click", () => loadWetLabSampleRows(4));
   document.getElementById("btn-load-sample-wetlab-cal")?.addEventListener("click", () => loadWetLabSampleRows(8));
   document.getElementById("btn-parse-wetlab")?.addEventListener("click", parseAndRenderWetLabFeedback);
@@ -8435,10 +9072,12 @@ document.addEventListener("DOMContentLoaded", () => {
   initConfig();
   setStudioState("empty");
   switchCanvasTab("overview");
+  switchDataHubSubtab("apis");
   renderWelcomeCard();
   renderGlassBoxMonitor();
   renderMetricsExplorer(null);
   syncModelTriggerButton();
+  updateHeroPulseCounts();
   wireEvents();
   const inputProt = document.getElementById("input-protein");
   if (inputProt) {
