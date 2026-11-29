@@ -3094,6 +3094,103 @@ dialog::backdrop {
   line-height: 1.55;
 }
 
+/* --- Wave 2: LivingRuleEngine Trace, Badges & Quarantined Proposals --- */
+.rule-trace-panel {
+  margin-block-start: 12px;
+  overflow: hidden;
+}
+.rule-trace-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+  cursor: pointer;
+  list-style: none;
+  background: var(--bg-surface);
+}
+.rule-trace-summary::-webkit-details-marker {
+  display: none;
+}
+.rule-trace-title-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.rule-trace-scroll {
+  border-block-start: 1px solid var(--border);
+  max-block-size: 360px;
+}
+.rule-trace-table td,
+.rule-trace-table th {
+  font-size: 12.5px;
+  padding: 8px 10px;
+  vertical-align: top;
+}
+.rule-meta-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+.badge.anti {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #f59e0b;
+}
+.badge.role-hard {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+}
+.proposal-panel-body {
+  padding: 14px 16px 16px;
+  border-block-start: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.proposal-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  min-inline-size: 0;
+}
+.proposal-span-2 {
+  grid-column: 1 / -1;
+}
+.proposal-textarea {
+  resize: vertical;
+  min-block-size: 74px;
+  font-family: var(--font-sans);
+  line-height: 1.5;
+}
+.proposal-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.rules-proposals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.proposal-item-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--accent-amber, #d97706);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
 /* --- Responsive Breakpoints (Zero Overflow Down to 390px) --- */
 @media (max-width: 1220px) {
   .hero-starters,
@@ -3260,8 +3357,12 @@ dialog::backdrop {
   .field-row-2,
   .tier-asset-list,
   .filter-bar,
-  .glassbox-pipeline {
+  .glassbox-pipeline,
+  .proposal-form-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .proposal-span-2 {
+    grid-column: auto;
   }
   .inline-search-bar .ctrl-input {
     inline-size: 100%;

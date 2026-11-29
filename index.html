@@ -15,7 +15,7 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=4.0.0" />
+    <link rel="stylesheet" href="./styles.css?v=4.1.0" />
   </head>
   <body>
     <!-- Direction D (A+C Hybrid): Collapsible Left Navigation Rail + Wide High-Density AI-Native Shell -->
@@ -595,8 +595,8 @@
               <div class="hero-pulse-strip" id="hero-pulse-strip" aria-label="平台实时能力总览">
                 <button type="button" class="pulse-tile" data-jump-tab="rules">
                   <span class="pulse-kicker mono">RULEBOOK</span>
-                  <strong class="pulse-val" id="pulse-rules-count">38 条科学规律</strong>
-                  <span class="pulse-sub">含已证伪误区与文献溯源 →</span>
+                  <strong class="pulse-val" id="pulse-rules-count">50 条科学规律</strong>
+                  <span class="pulse-sub">含反规律、时间衰减与文献溯源 →</span>
                 </button>
                 <button type="button" class="pulse-tile" data-jump-tab="data-hub" data-jump-subtab="apis">
                   <span class="pulse-kicker mono">BIO-API CONNECTORS</span>
@@ -766,6 +766,32 @@
                   </table>
                 </div>
               </div>
+
+              <details class="panel-surface rule-trace-panel" id="cand-rule-trace-wrap" hidden>
+                <summary class="rule-trace-summary">
+                  <div class="rule-trace-title-box">
+                    <span class="sec-kicker">LIVING RULE ENGINE TRACE</span>
+                    <strong id="cand-rule-trace-title">设计引擎规律命中追踪</strong>
+                  </div>
+                  <span class="badge mono" id="cand-rule-trace-badge">点击展开详情</span>
+                </summary>
+                <div class="table-scroll rule-trace-scroll">
+                  <table class="data-table rule-trace-table" id="cand-rule-trace-table">
+                    <thead>
+                      <tr>
+                        <th>规律 ID</th>
+                        <th>条目名称</th>
+                        <th>角色</th>
+                        <th>判定</th>
+                        <th class="num-col">先验偏置</th>
+                        <th class="num-col">有效置信</th>
+                        <th>实测依据与原因</th>
+                      </tr>
+                    </thead>
+                    <tbody id="cand-rule-trace-tbody"></tbody>
+                  </table>
+                </div>
+              </details>
             </section>
             </div>
 
@@ -940,6 +966,18 @@
               </select>
             </label>
 
+            <label class="field-lbl">
+              <span>作用角色</span>
+              <select id="rules-filter-role" class="ctrl-select mono">
+                <option value="">全部角色 (All)</option>
+                <option value="hard_constraint">硬门禁约束 (hard_constraint)</option>
+                <option value="soft_prior">软先验引导 (soft_prior)</option>
+                <option value="anti_rule">反规律防过拟合 (anti_rule)</option>
+                <option value="debunked_myth">已证伪误区 (debunked_myth)</option>
+                <option value="manufacturing_advisory">制造/CMC提示 (manufacturing_advisory)</option>
+              </select>
+            </label>
+
             <label class="field-lbl filter-search-lbl">
               <span>关键词检索</span>
               <input
@@ -960,6 +998,86 @@
         </section>
 
         <div class="rules-cards-grid" id="rules-list"></div>
+
+        <!-- Quarantined Rule Evolution Proposal Panel -->
+        <details class="panel-surface subview-section rules-proposal-panel" id="rules-proposal-panel">
+          <summary class="rule-trace-summary">
+            <div class="rule-trace-title-box">
+              <span class="sec-kicker">ZERO-CONTAMINATION RULE EVOLUTION</span>
+              <strong>提交新文献规律 / 反证演进提案（进入项目隔离区，待独立复核）</strong>
+            </div>
+            <span class="badge mono">隔离区提案 · 零污染现役引擎</span>
+          </summary>
+          <div class="proposal-panel-body">
+            <form class="proposal-form-grid" id="rules-proposal-form">
+              <label class="field-lbl">
+                <span>提案类型</span>
+                <select id="prop-kind" class="ctrl-select mono">
+                  <option value="new_rule">新增规律 (new_rule)</option>
+                  <option value="counter_evidence">提交反例/失效证据 (counter_evidence)</option>
+                  <option value="confidence_update">更新适用域与置信度 (confidence_update)</option>
+                  <option value="deprecate_rule">建议降级废弃 (deprecate_rule)</option>
+                </select>
+              </label>
+              <label class="field-lbl">
+                <span>目标规律 ID（反证/更新时填写）</span>
+                <input type="text" id="prop-target-rule" class="ctrl-input mono" placeholder="如 RUL-V2-5UTR-KOZAK-M3-002" maxlength="80" />
+              </label>
+              <label class="field-lbl">
+                <span>作用角色</span>
+                <select id="prop-role" class="ctrl-select mono">
+                  <option value="soft_prior">软先验引导 (soft_prior)</option>
+                  <option value="hard_constraint">硬门禁约束 (hard_constraint)</option>
+                  <option value="anti_rule">反规律防过拟合 (anti_rule)</option>
+                  <option value="debunked_myth">已证伪误区 (debunked_myth)</option>
+                  <option value="manufacturing_advisory">制造/CMC提示 (manufacturing_advisory)</option>
+                </select>
+              </label>
+              <label class="field-lbl">
+                <span>适用模态</span>
+                <select id="prop-modality" class="ctrl-select mono">
+                  <option value="linear_mrna">Linear mRNA</option>
+                  <option value="circrna">circRNA</option>
+                  <option value="sarna">saRNA</option>
+                  <option value="all">全部模态 (all)</option>
+                </select>
+              </label>
+              <label class="field-lbl">
+                <span>分子区段</span>
+                <select id="prop-region" class="ctrl-select mono">
+                  <option value="CDS">CDS</option>
+                  <option value="5'UTR">5'UTR</option>
+                  <option value="3'UTR">3'UTR</option>
+                  <option value="Poly(A)">Poly(A)</option>
+                  <option value="circRNA">circRNA</option>
+                  <option value="saRNA">saRNA</option>
+                </select>
+              </label>
+              <label class="field-lbl">
+                <span>文献定位符（DOI / PMID / PMCID / 公开 URL）</span>
+                <input type="text" id="prop-citation" class="ctrl-input mono" required placeholder="如 10.1038/s41586-025-09945-5" maxlength="220" />
+              </label>
+              <label class="field-lbl proposal-span-2">
+                <span>规律标题（中文概要，4–160 字）</span>
+                <input type="text" id="prop-title" class="ctrl-input" required minlength="4" maxlength="160" placeholder="简明概括定量方向、化学修饰边界或反证发现..." />
+              </label>
+              <label class="field-lbl proposal-span-2">
+                <span>定量效应与边界说明（10–1200 字）</span>
+                <textarea id="prop-summary" class="ctrl-input proposal-textarea" rows="3" required minlength="10" maxlength="1200" placeholder="写明实验体系、样本量、对比基线、失灵条件或适用模态..."></textarea>
+              </label>
+              <div class="proposal-actions-row proposal-span-2">
+                <button type="submit" class="btn-primary btn-compact" id="btn-submit-rule-proposal">
+                  写入隔离区待审提案
+                </button>
+                <button type="button" class="btn-ghost btn-compact mono" id="btn-rules-proposals-refresh">
+                  刷新隔离区队列
+                </button>
+                <span class="mono meta-muted" id="rules-proposal-status">仅提交至当前项目隔离区，不会未经复核改写现役生成器。</span>
+              </div>
+            </form>
+            <div class="rules-proposals-list" id="rules-proposals-list"></div>
+          </div>
+        </details>
 
         <!-- Clean-Room Literature & Clinical Trial Live Explorer -->
         <section class="panel-surface subview-section">
@@ -1495,6 +1613,6 @@
       </div>
     </dialog>
 
-    <script src="./app.js?v=4.0.0"></script>
+    <script src="./app.js?v=4.1.0"></script>
   </body>
 </html>

@@ -225,6 +225,7 @@ const TOOL_DISPLAY_NAMES = {
   search_literature_and_trials: "EuropePMC 文献与临床检索",
   benchmark_against_clinical: "临床参考构建横向对比",
   ingest_experiment: "湿实验读数校准回流",
+  propose_design_rule: "提交隔离区规律演进提案",
   get_job_status: "任务状态查询",
 };
 
@@ -656,6 +657,7 @@ const state = {
   statusRequestSeq: 0,
   connectorRequestSeq: 0,
   sessionEpoch: 1,
+  proposalDraftRevision: 0,
   turnSequence: 0,
   appliedTurnSequence: 0,
   apiBase: DEFAULT_API_BASE,
@@ -1221,9 +1223,12 @@ function switchWorkspaceTab(tabName) {
     });
   }
 
-  if (next === "rules" && !state.rulesCache) {
-    loadScientificRules();
-    runLiteratureSearch();
+  if (next === "rules") {
+    if (!state.rulesCache) {
+      loadScientificRules();
+      runLiteratureSearch();
+    }
+    loadProjectRuleProposals();
   } else if (next === "data-hub" && !state.dataHubCache) {
     renderDataHub(FALLBACK_DATA_HUB);
     loadDataHubCatalog();
@@ -3127,6 +3132,10 @@ function clearSelectedConstructUI() {
   if (segInsp) segInsp.textContent = "选择候选构建后自动对齐显示区段核苷酸与三联体密码子翻译轨";
   const expBox = document.getElementById("export-provenance-box");
   if (expBox) expBox.textContent = "尚未选择候选构建";
+  const traceWrap = document.getElementById("cand-rule-trace-wrap");
+  if (traceWrap) traceWrap.hidden = true;
+  const traceTbody = document.getElementById("cand-rule-trace-tbody");
+  if (traceTbody) traceTbody.innerHTML = "";
   if (typeof renderMetricsExplorer === "function") renderMetricsExplorer(null);
 }
 
@@ -3343,6 +3352,15 @@ function renderCandidates() {
       const gateTot = c.gate_total_count ?? 6;
       const ftoMeta = FTO_BADGE_LABELS[c.fto_badge] || FTO_BADGE_LABELS.sequence_screen_clear;
       const strategyText = humanizeStrategyTag(c.strategy_tag || c.derivation_action);
+      const ruleEvalArr = Array.isArray(c.rule_evaluations) ? c.rule_evaluations : [];
+      const rPass = c.rule_pass_count ?? ruleEvalArr.filter((it) => it && it.outcome === "pass").length;
+      const rWarn = c.rule_warn_count ?? ruleEvalArr.filter((it) => it && (it.outcome === "warn" || it.outcome === "fail")).length;
+      const hasPrior = typeof c.rule_prior_score === "number" && Number.isFinite(c.rule_prior_score);
+      const priorText = hasPrior ? `${c.rule_prior_score >= 0 ? "+" : ""}${c.rule_prior_score.toFixed(2)}` : "";
+      const ruleSummaryHtml =
+        ruleEvalArr.length > 0
+          ? `<span>·</span><span class="cand-rule-pill">${escapeHtml(`规律 ${rPass}✓/${rWarn}⚠${hasPrior ? ` · 先验 ${priorText}` : ""}`)}</span>`
+          : "";
 
       const metricCells = axes
         .map(
@@ -3370,6 +3388,7 @@ function renderCandidates() {
               <span style="color:var(--${ftoMeta.cls === "teal" ? "accent-teal" : ftoMeta.cls});">${escapeHtml(ftoMeta.label)}</span>
               <span>·</span>
               <span>#${escapeHtml(shortDigest)}</span>
+              ${ruleSummaryHtml}
             </div>
             <div class="cand-inline-actions">
               <button type="button" class="btn-ask-inline" data-cand-ask="explain" data-bundle-id="${escapeHtml(c.bundle_id)}">解释设计</button>
@@ -4268,6 +4287,7 @@ function selectCandidate(bundleId) {
   }
   if (select) select.onchange = () => inspectChain(select.value);
   inspectChain(0);
+  if (typeof renderCandidateRuleTrace === "function") renderCandidateRuleTrace(cand);
   if (typeof renderMetricsExplorer === "function") renderMetricsExplorer(cand);
   const expBox = document.getElementById("export-provenance-box");
   if (expBox) {
@@ -6128,7 +6148,7 @@ async function openOrDownloadQcDossier() {
 }
 
 /* ============================================================================
-   TAB 2: Scientific Rules Atlas v2.0 & Clean-Room Literature Explorer
+   TAB 2: Scientific Rules Atlas v2.1 (LivingRuleEngine) & Literature Explorer
    ============================================================================ */
 function humanizeRuleGrade(grade) {
   const g = String(grade || "").toLowerCase();
@@ -6137,6 +6157,242 @@ function humanizeRuleGrade(grade) {
   if (g === "mechanistic_heuristic") return { label: "机制启发", cls: "" };
   if (g === "debunked_myth") return { label: "已证伪误区", cls: "warn" };
   return { label: g || "规则", cls: "" };
+}
+
+function humanizeRuleRole(role) {
+  const r = String(role || "").toLowerCase();
+  if (r === "hard_constraint") return { label: "硬门禁约束", cls: "role-hard" };
+  if (r === "soft_prior") return { label: "软先验引导", cls: "teal" };
+  if (r === "anti_rule") return { label: "反规律防过拟合", cls: "anti" };
+  if (r === "debunked_myth") return { label: "已证伪误区", cls: "warn" };
+  if (r === "manufacturing_advisory") return { label: "制造/CMC提示", cls: "" };
+  return { label: r || "软先验引导", cls: "" };
+}
+
+function humanizeTemporalStatus(tstat) {
+  const s = String(tstat || "").toLowerCase();
+  if (s === "active") return "现役生效";
+  if (s === "conditional_watch") return "条件观察";
+  if (s === "evolving_frontier") return "前沿演进";
+  if (s === "superseded_context") return "已替代语境";
+  if (s === "debunked") return "已证伪";
+  if (s === "deprecated") return "已停用";
+  return s || "现役生效";
+}
+
+function renderCandidateRuleTrace(cand) {
+  const wrap = document.getElementById("cand-rule-trace-wrap");
+  const tbody = document.getElementById("cand-rule-trace-tbody");
+  const titleEl = document.getElementById("cand-rule-trace-title");
+  const badgeEl = document.getElementById("cand-rule-trace-badge");
+  if (!wrap || !tbody) return;
+  const items = cand && Array.isArray(cand.rule_evaluations) ? cand.rule_evaluations : [];
+  if (!cand || !items.length) {
+    wrap.hidden = true;
+    tbody.innerHTML = "";
+    return;
+  }
+  wrap.hidden = false;
+  const passCnt = cand.rule_pass_count ?? items.filter((x) => x && x.outcome === "pass").length;
+  const warnCnt = cand.rule_warn_count ?? items.filter((x) => x && (x.outcome === "warn" || x.outcome === "fail")).length;
+  const priorVal = typeof cand.rule_prior_score === "number" && Number.isFinite(cand.rule_prior_score)
+    ? `${cand.rule_prior_score >= 0 ? "+" : ""}${cand.rule_prior_score.toFixed(3)}`
+    : "0.000";
+  const distinctMols = new Set(items.map((x) => x && x.molecule_id).filter(Boolean));
+  if (titleEl) {
+    const chainNote = distinctMols.size > 1 ? ` · ${distinctMols.size} 条链` : "";
+    titleEl.textContent = `${humanizeCandidateLabel(cand)} · LivingRuleEngine 规律命中追踪 (${items.length} 条${chainNote})`;
+  }
+  if (badgeEl) {
+    badgeEl.textContent = `${passCnt} 通过 / ${warnCnt} 警示 · 先验 ${priorVal}`;
+    badgeEl.className = `badge mono ${warnCnt > 0 ? "warn" : "ok"}`;
+  }
+  tbody.innerHTML = items
+    .map((it) => {
+      const roleMeta = humanizeRuleRole(it.rule_role);
+      const outStr = String(it.outcome || "pass");
+      const outCls = outStr === "pass" ? "ok" : outStr === "not_applicable" ? "" : "warn";
+      const outLbl = outStr === "pass" ? "通过" : outStr === "fail" ? "不通过" : outStr === "warn" ? "警示" : "不适用";
+      const deltaNum = Number(it.delta_score || 0);
+      const deltaStr = Number.isFinite(deltaNum) ? `${deltaNum >= 0 ? "+" : ""}${deltaNum.toFixed(3)}` : "0.000";
+      const confNum = Number(it.effective_confidence);
+      const confStr = Number.isFinite(confNum) ? `${Math.round(confNum * 100)}%` : "—";
+      const molBadge = it.molecule_id
+        ? `<span class="badge mono">${escapeHtml(it.molecule_id)}</span> `
+        : "";
+      return `
+        <tr>
+          <td class="mono">${molBadge}${escapeHtml(it.rule_id)}</td>
+          <td>${escapeHtml(it.title_zh || it.rule_id)}</td>
+          <td><span class="badge mono ${roleMeta.cls}">${escapeHtml(roleMeta.label)}</span></td>
+          <td><span class="badge mono ${outCls}">${escapeHtml(outLbl)}</span></td>
+          <td class="num-col mono">${escapeHtml(deltaStr)}</td>
+          <td class="num-col mono">${escapeHtml(confStr)}</td>
+          <td>${escapeHtml(it.reason || "")}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+function clearRuleProposalDraft({ clearStatus = true } = {}) {
+  state.proposalDraftRevision = (state.proposalDraftRevision || 0) + 1;
+  const form = document.getElementById("rules-proposal-form");
+  if (form && typeof form.reset === "function") form.reset();
+  ["prop-target-rule", "prop-title", "prop-citation", "prop-summary"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = "";
+  });
+  if (clearStatus) {
+    const statusEl = document.getElementById("rules-proposal-status");
+    if (statusEl) statusEl.textContent = "";
+  }
+}
+
+function buildRuleProposalPayload(raw = {}) {
+  const payload = {
+    proposal_kind: String(raw.proposal_kind || "new_rule").trim() || "new_rule",
+    target_rule_id: String(raw.target_rule_id || "").trim() || null,
+    title_zh: String(raw.title_zh || "").trim(),
+    modality: String(raw.modality || "linear_mrna").trim() || "linear_mrna",
+    region: String(raw.region || "CDS").trim() || "CDS",
+    rule_role: String(raw.rule_role || "soft_prior").trim() || "soft_prior",
+    evidence_summary: String(raw.evidence_summary || "").trim(),
+    citation: String(raw.citation || "").trim(),
+    submitted_by: String(raw.submitted_by || "webui_researcher").trim() || "webui_researcher",
+  };
+  return payload;
+}
+
+function renderRulesProposalsList(proposals) {
+  const box = document.getElementById("rules-proposals-list");
+  if (!box) return;
+  const rows = Array.isArray(proposals) ? proposals : [];
+  if (!rows.length) {
+    box.innerHTML = `<div class="empty-hint mono">当前项目隔离区尚无待审规律或反证提案。</div>`;
+    return;
+  }
+  box.innerHTML = rows
+    .slice()
+    .reverse()
+    .map((p) => {
+      const roleMeta = humanizeRuleRole(p.rule_role);
+      const targetStr = p.target_rule_id ? ` · 目标 ${p.target_rule_id}` : "";
+      return `
+        <div class="proposal-item-card">
+          <div class="rule-meta-badges">
+            <span class="badge warn mono">${escapeHtml(p.status || "proposed_quarantined")}</span>
+            <span class="badge mono ${roleMeta.cls}">${escapeHtml(roleMeta.label)}</span>
+            <span class="badge mono">${escapeHtml(p.proposal_kind || "new_rule")}${escapeHtml(targetStr)}</span>
+            <span class="mono meta-muted">${escapeHtml(p.proposal_id || "")} · ${escapeHtml(p.created_at_utc || "")}</span>
+          </div>
+          <strong>${escapeHtml(p.title_zh || "")}</strong>
+          <div class="mono meta-muted">区域：${escapeHtml(p.region || "CDS")} · 模态：${escapeHtml(p.modality || "linear_mrna")} · 文献：${escapeHtml(p.citation || "")}</div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+async function loadProjectRuleProposals() {
+  const statusEl = document.getElementById("rules-proposal-status");
+  const reqSeq = (state.proposalsRequestSeq = (state.proposalsRequestSeq || 0) + 1);
+  const reqGen = state.configGeneration;
+  const reqEpoch = state.sessionEpoch;
+  const reqPid = state.projectId;
+  const reqOrigin = normalizeOrigin(state.apiBase);
+  if (!reqPid) {
+    renderRulesProposalsList([]);
+    return null;
+  }
+  try {
+    const res = await apiFetch(`/api/v1/projects/${encodeURIComponent(reqPid)}/rule-proposals`, {
+      includeAuth: true,
+      explicitApiBase: reqOrigin,
+    });
+    if (
+      reqSeq !== state.proposalsRequestSeq ||
+      reqGen !== state.configGeneration ||
+      reqEpoch !== state.sessionEpoch ||
+      reqPid !== state.projectId ||
+      reqOrigin !== normalizeOrigin(state.apiBase)
+    ) {
+      return null;
+    }
+    renderRulesProposalsList(res && res.proposals ? res.proposals : []);
+    if (statusEl) statusEl.textContent = `已同步项目 ${reqPid} 隔离区提案 (${(res?.proposals || []).length} 条)`;
+    return res;
+  } catch (err) {
+    if (
+      reqSeq !== state.proposalsRequestSeq ||
+      reqGen !== state.configGeneration ||
+      reqEpoch !== state.sessionEpoch ||
+      reqPid !== state.projectId ||
+      reqOrigin !== normalizeOrigin(state.apiBase)
+    ) {
+      return null;
+    }
+    renderRulesProposalsList([]);
+    if (statusEl) {
+      statusEl.textContent =
+        err && err.status === 404
+          ? "当前项目尚未在网关建立状态；请先执行一次序列设计后再读写项目隔离区。"
+          : `读取隔离区失败：${err?.message || "未授权或网络异常"}`;
+    }
+    return null;
+  }
+}
+
+async function submitProjectRuleProposal(e) {
+  if (e && typeof e.preventDefault === "function") e.preventDefault();
+  const statusEl = document.getElementById("rules-proposal-status");
+  if (!state.projectId) {
+    if (statusEl) statusEl.textContent = "缺少 active project_id，无法提交。";
+    return null;
+  }
+  const reqPid = state.projectId;
+  const reqOrigin = normalizeOrigin(state.apiBase);
+  const reqEpoch = state.sessionEpoch;
+  const reqGen = state.configGeneration;
+  const reqDraftRev = state.proposalDraftRevision || 0;
+  const isStalePost = () =>
+    reqPid !== state.projectId ||
+    reqOrigin !== normalizeOrigin(state.apiBase) ||
+    reqEpoch !== state.sessionEpoch ||
+    reqGen !== state.configGeneration ||
+    reqDraftRev !== (state.proposalDraftRevision || 0);
+
+  const payload = buildRuleProposalPayload({
+    proposal_kind: document.getElementById("prop-kind")?.value,
+    target_rule_id: document.getElementById("prop-target-rule")?.value,
+    title_zh: document.getElementById("prop-title")?.value,
+    modality: document.getElementById("prop-modality")?.value,
+    region: document.getElementById("prop-region")?.value,
+    rule_role: document.getElementById("prop-role")?.value,
+    citation: document.getElementById("prop-citation")?.value,
+    evidence_summary: document.getElementById("prop-summary")?.value,
+  });
+  if (statusEl) statusEl.textContent = "正在提交至隔离区（BYO 密钥绝不随此请求发送）…";
+  try {
+    const res = await apiFetch(`/api/v1/projects/${encodeURIComponent(reqPid)}/rule-proposals`, {
+      method: "POST",
+      includeAuth: true,
+      explicitApiBase: reqOrigin,
+      body: JSON.stringify(payload),
+    });
+    if (isStalePost()) return null;
+    clearRuleProposalDraft({ clearStatus: false });
+    if (statusEl) {
+      const pid = res?.proposal?.proposal_id || "";
+      statusEl.textContent = `已写入隔离区 ${pid}（zero_contamination=True，未污染现役生成引擎）。`;
+    }
+    await loadProjectRuleProposals();
+    return res;
+  } catch (err) {
+    if (isStalePost()) return null;
+    if (statusEl) statusEl.textContent = `提交失败：${err?.message || "输入不符合规范或未授权"}`;
+    return null;
+  }
 }
 
 function renderRulesAtlas(payload) {
@@ -6148,13 +6404,22 @@ function renderRulesAtlas(payload) {
   const rules = Array.isArray(payload && payload.rules) ? payload.rules : [];
   const totalAvail = Number(payload?.total_available || rules.length);
   if (sumStrip) {
+    const hardCnt = rules.filter((r) => r.rule_role === "hard_constraint").length;
     const enforcedCnt = rules.filter((r) => r.enforced_in_generator).length;
+    const antiOrMythCnt = rules.filter(
+      (r) => r.rule_role === "anti_rule" || r.evidence_grade === "debunked_myth"
+    ).length;
+    const livingSum = payload?.living_engine_summary;
+    const activeCnt = livingSum && typeof livingSum.active_rules === "number" ? livingSum.active_rules : enforcedCnt;
     const offlineTag = payload?.offline_fallback
       ? `<span class="badge warn mono">离线内置子集（网关连接异常，点刷新重试）</span>`
       : "";
     sumStrip.innerHTML = `
       <span class="kpi-pill">匹配规律 <strong>${escapeHtml(rules.length)}</strong> / ${escapeHtml(totalAvail)}</span>
-      <span class="kpi-pill">生成器强门禁 <strong>${escapeHtml(enforcedCnt)}</strong></span>
+      <span class="kpi-pill">现役引擎启用 <strong>${escapeHtml(activeCnt)}</strong></span>
+      <span class="kpi-pill">硬门禁约束 <strong>${escapeHtml(hardCnt)}</strong></span>
+      <span class="kpi-pill">引擎实装 <strong>${escapeHtml(enforcedCnt)}</strong></span>
+      <span class="kpi-pill">反规律与误区 <strong>${escapeHtml(antiOrMythCnt)}</strong></span>
       ${offlineTag}
     `;
   }
@@ -6167,6 +6432,11 @@ function renderRulesAtlas(payload) {
   listEl.innerHTML = rules
     .map((r) => {
       const gMeta = humanizeRuleGrade(r.evidence_grade || r.tier);
+      const roleMeta = humanizeRuleRole(r.rule_role || (r.evidence_grade === "debunked_myth" ? "debunked_myth" : "soft_prior"));
+      const tLabel = humanizeTemporalStatus(r.temporal_status || "active");
+      const effPct = typeof r.effective_confidence === "number" && Number.isFinite(r.effective_confidence)
+        ? `${Math.round(r.effective_confidence * 100)}%`
+        : "";
       const mods = Array.isArray(r.modality) ? r.modality.join(", ") : r.modality || "linear_mrna";
       const failures = Array.isArray(r.failure_modes)
         ? r.failure_modes.map((f) => `<li>${escapeHtml(f)}</li>`).join("")
@@ -6186,13 +6456,18 @@ function renderRulesAtlas(payload) {
       return `
         <article class="rule-card">
           <div class="rule-card-top">
-            <div style="display:flex; flex-wrap:wrap; gap:5px;">
+            <div class="rule-meta-badges">
               <span class="badge ${gMeta.cls}">${escapeHtml(gMeta.label)}</span>
+              <span class="badge mono ${roleMeta.cls}">${escapeHtml(roleMeta.label)}</span>
               <span class="badge mono">${escapeHtml(r.region || r.scope || "mRNA")}</span>
               <span class="badge mono">${escapeHtml(mods)}</span>
+              ${effPct ? `<span class="badge mono">有效置信 ${escapeHtml(effPct)}</span>` : ""}
+              <span class="badge mono">${escapeHtml(tLabel)}</span>
+              ${r.diversity_guard ? `<span class="badge mono ok">多样性保护</span>` : ""}
+              ${r.needs_fresh_review ? `<span class="badge mono warn">需文献复审</span>` : ""}
             </div>
             <span class="badge mono ${r.enforced_in_generator ? "ok" : ""}">
-              ${r.enforced_in_generator ? "生成器内嵌强门禁" : "评估参考"}
+              ${r.enforced_in_generator ? "引擎实装约束/先验" : "评估参考"}
             </span>
           </div>
           <div>
@@ -6217,6 +6492,7 @@ async function loadScientificRules() {
   const mod = document.getElementById("rules-filter-modality")?.value || "";
   const reg = document.getElementById("rules-filter-region")?.value || "";
   const grd = document.getElementById("rules-filter-grade")?.value || "";
+  const role = document.getElementById("rules-filter-role")?.value || "";
   const q = (document.getElementById("rules-filter-q")?.value || "").trim();
   const incDeb = Boolean(document.getElementById("rules-chk-debunked")?.checked ?? true);
 
@@ -6232,6 +6508,7 @@ async function loadScientificRules() {
   if (mod) params.set("modality", mod);
   if (reg) params.set("region", reg);
   if (grd) params.set("grade", grd);
+  if (role) params.set("rule_role", role);
   if (q) params.set("q", q);
   params.set("include_debunked", String(incDeb));
 
@@ -6270,6 +6547,8 @@ async function loadScientificRules() {
   const filtered = FALLBACK_SCIENTIFIC_RULES.filter((r) => {
     if (!incDeb && r.evidence_grade === "debunked_myth") return false;
     if (grd && r.evidence_grade !== grd) return false;
+    const effRole = r.rule_role || (r.evidence_grade === "debunked_myth" ? "debunked_myth" : "soft_prior");
+    if (role && effRole !== role) return false;
     if (mod && Array.isArray(r.modality) && !r.modality.includes(mod)) return false;
     if (reg && String(r.region).toLowerCase() !== reg.toLowerCase()) return false;
     if (q) {
@@ -7163,6 +7442,9 @@ async function resolveTargetProteinInHub(customQuery = null) {
       state.boundaryAdvisories = [];
       state.logCount = 0;
       state.userChoseBenchChem = false;
+      state.proposalsRequestSeq = (state.proposalsRequestSeq || 0) + 1;
+      if (typeof clearRuleProposalDraft === "function") clearRuleProposalDraft();
+      if (typeof renderRulesProposalsList === "function") renderRulesProposalsList([]);
 
       const logCnt = document.getElementById("txt-log-count");
       if (logCnt) logCnt.textContent = "0";
@@ -7731,6 +8013,7 @@ function closeOpenDropdowns(exceptEl = null) {
 
 function resetProjectWorkspaceState({ silent = false } = {}) {
   state.sessionEpoch += 1;
+  state.proposalsRequestSeq = (state.proposalsRequestSeq || 0) + 1;
   state.activeRequestCount = 0;
   state.inFlight = false;
   state.projectId = `proj_${Math.random().toString(36).slice(2, 8)}`;
@@ -7801,6 +8084,8 @@ function resetProjectWorkspaceState({ silent = false } = {}) {
   if (typeof renderWelcomeCard === "function") renderWelcomeCard();
   if (typeof renderGlassBoxMonitor === "function") renderGlassBoxMonitor();
   if (typeof clearSelectedConstructUI === "function") clearSelectedConstructUI();
+  if (typeof clearRuleProposalDraft === "function") clearRuleProposalDraft();
+  if (typeof renderRulesProposalsList === "function") renderRulesProposalsList([]);
   if (typeof syncActionControlsDisabled === "function") syncActionControlsDisabled();
   const btnSend = document.getElementById("btn-send-turn");
   if (btnSend) {
@@ -8920,10 +9205,19 @@ function wireEvents() {
     }
   });
 
-  // Tab 2: Rules & Literature Events + OpenAlex + Ask Agent
-  ["rules-filter-modality", "rules-filter-region", "rules-filter-grade", "rules-chk-debunked"].forEach((id) => {
+  // Tab 2: Rules & Literature Events + OpenAlex + Ask Agent + Quarantined Proposals
+  ["rules-filter-modality", "rules-filter-region", "rules-filter-grade", "rules-filter-role", "rules-chk-debunked"].forEach((id) => {
     document.getElementById(id)?.addEventListener("change", loadScientificRules);
   });
+  const proposalFormEl = document.getElementById("rules-proposal-form");
+  proposalFormEl?.addEventListener("submit", submitProjectRuleProposal);
+  proposalFormEl?.addEventListener("input", () => {
+    state.proposalDraftRevision = (state.proposalDraftRevision || 0) + 1;
+  });
+  proposalFormEl?.addEventListener("change", () => {
+    state.proposalDraftRevision = (state.proposalDraftRevision || 0) + 1;
+  });
+  document.getElementById("btn-rules-proposals-refresh")?.addEventListener("click", loadProjectRuleProposals);
   let rulesDebounceTimer = null;
   document.getElementById("rules-filter-q")?.addEventListener("input", () => {
     if (rulesDebounceTimer) clearTimeout(rulesDebounceTimer);
