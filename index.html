@@ -18,7 +18,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css?v=4.1.0" />
-      <link rel="stylesheet" href="./interpretation.css?v=1">
+      <link rel="stylesheet" href="./interpretation.css?v=2">
   </head>
   <body>
     <a class="reading-skip" href="#workspace-root">跳到研究工作区</a>
@@ -221,7 +221,7 @@
                     </div>
                     <div class="welcome-live-chips mono">
                       <span class="kpi-pill">3 模态协同</span>
-                      <span class="kpi-pill">13 实时生物接口</span>
+                      <span class="kpi-pill">配置的生物数据接口</span>
                       <span class="kpi-pill">双轨 Clean-Room</span>
                     </div>
                   </div>
@@ -283,10 +283,10 @@
 
                     <div class="seg-tabs track-switch" id="track-switch" role="group" aria-label="评估与合规轨道切换">
                       <button type="button" class="tab track-opt active" data-track="research_max">
-                        SOTA Open
+                        Open Research
                       </button>
                       <button type="button" class="tab track-opt" data-track="commercial_clean">
-                        Commercial Clean
+                        许可策略轨道
                       </button>
                     </div>
                   </div>
@@ -324,7 +324,7 @@
                           <option value="deepseek::deepseek-reasoner">deepseek-reasoner</option>
                         </optgroup>
                         <optgroup label="OpenAI">
-                          <option value="openai::gpt-6.2-sol-healthcare">gpt-6.2-sol-healthcare (推荐默认)</option>
+                          <option value="openai::gpt-6.2-sol-healthcare">gpt-6.2-sol-healthcare (站点默认)</option>
                           <option value="openai::gpt-6.2-sol">gpt-6.2-sol</option>
                           <option value="openai::gpt-6.1-sol">gpt-6.1-sol</option>
                           <option value="openai::gpt-5.6-sol">gpt-5.6-sol</option>
@@ -426,39 +426,40 @@
                 </div>
               </div>
 
+              <p class="review-context" id="model-options-context">模型菜单展示本站配置标识，可能包括历史别名；并非厂商完整目录，也不保证当前账户可用。实际服务模型、权限与可用状态以网关响应为准。站点默认不代表医学验证或性能优势。</p>
               <div class="hero-starters-section" id="hero-starters-section">
                 <div class="hero-starters-head">
-                  <span class="sec-kicker">快速科研任务模板</span>
-                  <span class="meta-muted mono">一键填充靶点、模态、修饰与合规轨道并发起计算</span>
+                  <span class="sec-kicker">研究示例</span>
+                  <span class="meta-muted mono">调用已有研究配置；示例结果尚待独立验证</span>
                 </div>
-                <div class="hero-starters" id="hero-starters" role="group" aria-label="快速科研任务模板">
+                <div class="hero-starters" id="hero-starters" role="group" aria-label="研究示例">
                   <button type="button" class="starter-card" id="starter-egfp">
-                    <span class="starter-card-top"><span class="starter-card-title">eGFP 报告基因</span><span class="badge mono">Linear · m¹Ψ</span></span>
-                    <span class="starter-card-desc">启用 miR-122 肝脏去靶向与 BsaI 避切，快速验证 Pareto 前沿</span>
+                    <span class="starter-card-top"><span class="starter-card-title">eGFP 教学样例</span><span class="badge mono">Linear · m¹Ψ</span></span>
+                    <span class="starter-card-desc">用于阅读输入、计算结果与目标权衡，不代表已验证的生物学性能</span>
                   </button>
                   <button type="button" class="starter-card" id="starter-hepo">
-                    <span class="starter-card-top"><span class="starter-card-title">hEPO 分泌蛋白替换</span><span class="badge ok mono">UniProt · Clean</span></span>
-                    <span class="starter-card-desc">自动关联 UniProt P01588 保留信号肽，避开 BspQI 优先持久表达</span>
+                    <span class="starter-card-top"><span class="starter-card-title">人 EPO 教学示例</span><span class="badge ok mono">UniProt · Clean</span></span>
+                    <span class="starter-card-desc">持续表达属于研究目标；公开蛋白信息不证明该候选的表达或治疗效果</span>
                   </button>
                   <button type="button" class="starter-card" id="starter-dll3">
-                    <span class="starter-card-top"><span class="starter-card-title">DLL3×CD3 双链双抗</span><span class="badge ok mono">双链共表达</span></span>
-                    <span class="starter-card-desc">合成非专利 Igκ VH + VL 双链架构 + 肝脏去靶向协同排序</span>
+                    <span class="starter-card-top"><span class="starter-card-title">DLL3×CD3 靶点示例</span><span class="badge ok mono">研究预设</span></span>
+                    <span class="starter-card-desc">未验证的研究示例；不代表临床产品，也不构成专利或自由实施结论</span>
                   </button>
                   <button type="button" class="starter-card" id="starter-circ">
-                    <span class="starter-card-top"><span class="starter-card-title">circRNA 环状设计</span><span class="badge teal mono">T4 td · HRV-B3</span></span>
-                    <span class="starter-card-desc">T4 td PIE (IVT 就绪) 与 IRES 二级结构开放度保护</span>
+                    <span class="starter-card-top"><span class="starter-card-title">circRNA 研究示例</span><span class="badge teal mono">研究预设</span></span>
+                    <span class="starter-card-desc">阅读环状 RNA 的结构预测；实验可行性与功能仍需独立证据</span>
                   </button>
                   <button type="button" class="starter-card" id="starter-sarna">
-                    <span class="starter-card-top"><span class="starter-card-title">saRNA 复制子扩增</span><span class="badge teal mono">VEEV TC-83</span></span>
-                    <span class="starter-card-desc">nsP1-4 非结构蛋白与 26S 亚基因组启动子自扩增构建</span>
+                    <span class="starter-card-top"><span class="starter-card-title">saRNA 概念与研究示例</span><span class="badge teal mono">既有研究预设</span></span>
+                    <span class="starter-card-desc">用于区分机制概念与计算输出，不表示已验证性能或可交付构建</span>
                   </button>
                   <button type="button" class="starter-card" id="starter-ref-r">
                     <span class="starter-card-top"><span class="starter-card-title">参考序列 R 双轨对比</span><span class="badge mono">minA vs expB</span></span>
-                    <span class="starter-card-desc">锁定基准构建 R 同步输出保守最小改动方案与高表达探索方案</span>
+                    <span class="starter-card-desc">比较已有计算目标下的候选差异；排序不是表达效果的实测结果</span>
                   </button>
                   <button type="button" class="starter-card" id="starter-commercial">
-                    <span class="starter-card-top"><span class="starter-card-title">Commercial Clean 代理</span><span class="badge ok mono">四头零 GPL</span></span>
-                    <span class="starter-card-desc">使用纯序列 LightGBM 四头代理矩阵完成无 GPL 限制商业级设计</span>
+                    <span class="starter-card-top"><span class="starter-card-title">许可策略轨道 代理</span><span class="badge ok mono">四头计算代理</span></span>
+                    <span class="starter-card-desc">按站点政策选择计算资产；软件许可、数据权利与专利需分别判断</span>
                   </button>
                   <button type="button" class="starter-card" id="starter-tradeoffs">
                     <span class="starter-card-top"><span class="starter-card-title">Agent 解释前沿权衡</span><span class="badge mono">Glass-Box Q&amp;A</span></span>
@@ -468,6 +469,7 @@
               </div>
 
               <!-- Collapsible Bio-CAD Parameter Tray (preserves all structured controls in place) -->
+              <p class="review-context" id="research-preset-context">研究预设的组件资料不证明整套候选性能。组织相关选项不代表人体特异性或器官排除；结构、位点与组成检查属于计算输出，未经独立实测不能作为实验结果。</p>
               <details class="setup-fold" id="setup-fold">
           <summary class="setup-summary">
             <div class="setup-summary-left">
@@ -526,8 +528,8 @@
                 <label class="field-lbl">
                   <span>合规与评估轨道</span>
                   <select id="sel-profile" class="ctrl-select">
-                    <option value="research_max" selected>research_max (SOTA Open)</option>
-                    <option value="commercial_clean">commercial_clean (商用洁净)</option>
+                    <option value="research_max" selected>research_max (Open Research)</option>
+                    <option value="commercial_clean">commercial_clean (站点许可策略)</option>
                   </select>
                 </label>
               </div>
@@ -538,23 +540,23 @@
                   <select id="sel-scaffold" class="ctrl-select mono">
                     <option value="cap1_hba1_aes_mt_a30l70" selected>Cap1 · HBA1/AES-mtRNR1 · poly(A)100</option>
                     <option value="cap1_minimal_structured_3utr">Cap1 · 极简高开放 5′UTR · HBB 3′UTR</option>
-                    <option value="circ_t4td_hrvb3">circRNA · T4 td PIE (IVT就绪) · HRV-B3 IRES</option>
-                    <option value="circ_t4td_cvb3">circRNA · T4 td PIE (IVT就绪) · CVB3 IRES</option>
+                    <option value="circ_t4td_hrvb3">circRNA · T4 td PIE (研究预设) · HRV-B3 IRES</option>
+                    <option value="circ_t4td_cvb3">circRNA · T4 td PIE (研究预设) · CVB3 IRES</option>
                     <option value="circ_anabaena_hrvb3">circRNA · Anabaena PIE · HRV-B3 IRES</option>
                     <option value="circ_anabaena_cvb3">circRNA · Anabaena PIE · CVB3 IRES</option>
-                    <option value="sarna_veev_tc83">saRNA · VEEV TC-83 nsP1-4 · 26S SGP</option>
+                    <option value="sarna_veev_tc83">saRNA · 既有研究预设 nsP1-4 · 26S SGP</option>
                     <option value="sarna_sinv">saRNA · SINV 复制子 · 26S SGP</option>
                   </select>
                 </label>
 
                 <label class="field-lbl">
-                  <span>组织 miRNA 去靶向盒</span>
+                  <span>组织相关研究选项</span>
                   <select id="sel-detarget-tissue" class="ctrl-select mono">
-                    <option value="liver_mir122" selected>肝脏去靶向 · hsa-miR-122-5p</option>
-                    <option value="hematopoietic_mir142">免疫/髓系去靶向 · hsa-miR-142-3p</option>
-                    <option value="cardiomyocyte_mir1">心肌去靶向 · hsa-miR-1-3p</option>
-                    <option value="endothelial_mir126">内皮去靶向 · hsa-miR-126-3p</option>
-                    <option value="none">不插入组织去靶向盒</option>
+                    <option value="liver_mir122" selected>肝细胞相关 · hsa-miR-122-5p</option>
+                    <option value="hematopoietic_mir142">造血相关 · hsa-miR-142-3p</option>
+                    <option value="cardiomyocyte_mir1">肌组织相关 · hsa-miR-1-3p</option>
+                    <option value="endothelial_mir126">内皮相关 · hsa-miR-126-3p</option>
+                    <option value="none">不启用该研究选项</option>
                   </select>
                 </label>
               </div>
@@ -576,7 +578,7 @@
               <label class="field-lbl">
                 <span>编译引擎</span>
                 <select id="sel-exec-mode" class="ctrl-select">
-                  <option value="deterministic" selected>确定性状态机 (零延迟)</option>
+                  <option value="deterministic" selected>确定性状态机</option>
                   <option value="llm_agent">LLM Agent 工具编排</option>
                 </select>
               </label>
@@ -584,7 +586,7 @@
               <div class="check-group">
                 <label class="chk-row">
                   <input type="checkbox" id="chk-detarget-liver" checked />
-                  <span>启用 3′UTR hsa-miR-122 肝脏去靶向盒</span>
+                  <span>启用已有肝细胞相关研究选项</span>
                 </label>
                 <label class="chk-row">
                   <input type="checkbox" id="chk-late-signal" />
@@ -603,22 +605,22 @@
               <div class="hero-pulse-strip" id="hero-pulse-strip" aria-label="平台实时能力总览">
                 <button type="button" class="pulse-tile" data-jump-tab="rules">
                   <span class="pulse-kicker mono">RULEBOOK</span>
-                  <strong class="pulse-val" id="pulse-rules-count">50 条科学规律</strong>
+                  <strong class="pulse-val" id="pulse-rules-count">50 条站内整理规则</strong>
                   <span class="pulse-sub">含反规律、时间衰减与文献溯源 →</span>
                 </button>
                 <button type="button" class="pulse-tile" data-jump-tab="data-hub" data-jump-subtab="apis">
                   <span class="pulse-kicker mono">BIO-API CONNECTORS</span>
-                  <strong class="pulse-val" id="pulse-apis-count">13 个实时生物接口</strong>
+                  <strong class="pulse-val" id="pulse-apis-count">13 个配置接口</strong>
                   <span class="pulse-sub">UniProt · AlphaFold · OpenAlex →</span>
                 </button>
                 <button type="button" class="pulse-tile" data-jump-tab="data-hub" data-jump-subtab="datasets">
                   <span class="pulse-kicker mono">CLEAN-ROOM HUB</span>
-                  <strong class="pulse-val" id="pulse-datasets-count">34 组三层洁净基准</strong>
+                  <strong class="pulse-val" id="pulse-datasets-count">34 组资产条目</strong>
                   <span class="pulse-sub">代码 / 权重 / 数据独立审计 →</span>
                 </button>
                 <button type="button" class="pulse-tile" id="btn-pulse-open-models">
                   <span class="pulse-kicker mono">MODEL REGISTRY</span>
-                  <strong class="pulse-val" id="pulse-models-count">7 大平台全量模型</strong>
+                  <strong class="pulse-val" id="pulse-models-count">本站配置的模型选项</strong>
                   <span class="pulse-sub">OpenAI · DeepSeek · Gemini · Qwen →</span>
                 </button>
               </div>
@@ -642,7 +644,7 @@
                   全部计算指标 <span class="count-chip mono" id="badge-metrics-count" hidden>0</span>
                 </button>
                 <button type="button" class="canvas-tab-btn" id="canvas-tab-btn-export" data-canvas-tab="export" role="tab" aria-selected="false">
-                  导出与下单
+                  研究文件与记录
                 </button>
               </div>
 
@@ -655,7 +657,7 @@
                   GenBank (.gb) ↓
                 </button>
                 <button type="button" class="btn-ghost mono" id="btn-dl-ivt" disabled>
-                  IVT 下单表 (.csv)
+                  研究 CSV 文件 (.csv)
                 </button>
                 <button type="button" class="btn-ghost mono" id="btn-dl-dossier" disabled>
                   QC 报告 (.html)
@@ -700,7 +702,7 @@
                 </div>
                 <div class="monitor-reasoning-strip" id="monitor-reasoning-strip" hidden></div>
                 <div class="monitor-steps-list" id="monitor-steps-list">
-                  <div class="empty-hint mono">发送请求后，此处将实时展示 Agent 思考片段、搜索库与所选科学算法</div>
+                  <div class="empty-hint mono">此处显示工作流事件、检索来源、计算日志与可用的推理摘要；自动解释不是实验验证。</div>
                 </div>
               </div>
             </div>
@@ -825,7 +827,7 @@
               <div class="map-canvas" id="map-canvas">
                 <div class="ruler-row mono" id="ruler-row"></div>
                 <div class="prop-track-wrap" id="prop-track-wrap">
-                  <div class="empty-hint mono">生成后展示真实比例五段分子架构图谱</div>
+                  <div class="empty-hint mono">生成后展示按当前计算比例绘制的区段注释</div>
                 </div>
                 <div class="seg-cards-row" id="seg-bar"></div>
                 <div class="mono meta-muted construct-modality-note" id="construct-modality-note" hidden></div>
@@ -841,7 +843,7 @@
                   <div class="structure-head-right">
                     <div class="structure-kpi-strip mono" id="structure-kpi-strip"></div>
                     <button type="button" class="btn-ghost mono" id="btn-analyze-structure" disabled>
-                      热力学折叠校核
+                      结构计算与预测
                     </button>
                   </div>
                 </div>
@@ -890,25 +892,25 @@
                 <div class="panel-head">
                   <div>
                     <span class="sec-kicker">SYNTHESIS DELIVERABLES &amp; CLI REPLAY</span>
-                    <h2 class="panel-title">湿实验合成下单、质控档案与 CLI 重放导出</h2>
+                    <h2 class="panel-title">研究文件、计算记录与运行记录导出</h2>
                   </div>
                 </div>
                 <div class="export-tab-grid">
                   <div class="export-action-card">
-                    <div class="export-card-title">注释序列与合成下单表</div>
-                    <p class="export-card-desc">导出带 5′UTR / CDS / Stop / 3′UTR / Poly(A) 坐标注释的 GenBank 文件、IVT DNA 模板下单 CSV 与多链注释 FASTA。</p>
+                    <div class="export-card-title">注释文件与研究记录</div>
+                    <p class="export-card-desc">导出已有结果的 GenBank、CSV 或 FASTA 研究文件。文件记录不等于实测质控、制造放行或监管认可。</p>
                     <div class="export-tab-btns">
                       <button type="button" class="btn-export-main mono" data-export-proxy="btn-dl-gb">下载 GenBank (.gb)</button>
-                      <button type="button" class="btn-ghost mono" data-export-proxy="btn-dl-ivt">下载 IVT 下单表 (.csv)</button>
+                      <button type="button" class="btn-ghost mono" data-export-proxy="btn-dl-ivt">下载 研究 CSV 文件 (.csv)</button>
                       <button type="button" class="btn-ghost mono" data-export-proxy="btn-dl-rna">下载 full_rna.fasta</button>
                       <button type="button" class="btn-ghost mono" data-export-proxy="btn-dl-cds">下载 cds_only.fasta</button>
                     </div>
                   </div>
                   <div class="export-action-card">
                     <div class="export-card-title">计算检查档案、元数据与记录导出</div>
-                    <p class="export-card-desc">预览或保存完整 HTML QC Dossier、修饰化学 JSON 与本地 Clean-Room 确定性重放命令。</p>
+                    <p class="export-card-desc">预览或保存计算检查档案、声明的元数据与已有运行记录；未测项目仍属于未验证状态。</p>
                     <div class="export-tab-btns">
-                      <button type="button" class="btn-ghost mono" data-export-proxy="btn-dl-dossier">预览/下载 QC 档案 (.html)</button>
+                      <button type="button" class="btn-ghost mono" data-export-proxy="btn-dl-dossier">预览/下载计算档案 (.html)</button>
                       <button type="button" class="btn-ghost mono" data-export-proxy="btn-dl-meta">下载 chemistry_metadata.json</button>
                       <button type="button" class="btn-ghost mono" data-export-proxy="btn-copy-cli">复制 CLI 重放命令</button>
                     </div>
@@ -933,7 +935,7 @@
               <span class="sec-kicker">SCIENTIFIC RULEBOOK &amp; EVIDENCE ATLAS</span>
               <h1 class="page-title">文献与研究规律</h1>
               <p class="page-desc">
-                严格执行实验室谱系与底层数据集去重：跨实验室实证（Cross-Lab Verified）要求至少 2 个独立湿实验谱系且方向一致；计算代理输出绝不计作生物复现。每条规律均可直接唤起 Agent 解释机理与权衡。
+                证据分级是站点自定义规则，需逐条核对原始研究、实验谱系与数据重叠。“跨实验室”标签不代表外部认证；计算代理输出与湿实验复现分开解释。
               </p>
             </div>
             <div class="kpi-row mono" id="rules-summary-strip"></div>
@@ -1014,7 +1016,7 @@
               <span class="sec-kicker">ZERO-CONTAMINATION RULE EVOLUTION</span>
               <strong>提交新文献规律 / 反证演进提案（进入项目隔离区，待独立复核）</strong>
             </div>
-            <span class="badge mono">隔离区提案 · 零污染现役引擎</span>
+            <span class="badge mono">待复核提案 · 按版本管理</span>
           </summary>
           <div class="proposal-panel-body">
             <form class="proposal-form-grid" id="rules-proposal-form">
@@ -1092,7 +1094,7 @@
           <div class="panel-head">
             <div>
               <span class="sec-kicker">CLEAN-ROOM LITERATURE, OPENALEX &amp; TRIALS</span>
-              <h2 class="panel-title">开放获取许可防火墙、OpenAlex CC0 学术检索与 ClinicalTrials.gov</h2>
+              <h2 class="panel-title">文献索引、许可来源与临床研究登记</h2>
             </div>
             <div class="inline-search-bar">
               <input
@@ -1107,12 +1109,12 @@
                 EuropePMC &amp; 临床
               </button>
               <button type="button" class="btn-ghost btn-compact mono" id="btn-rules-openalex-search">
-                OpenAlex (CC0)
+                OpenAlex 自有数据 (CC0)
               </button>
             </div>
           </div>
           <div class="subview-body" id="rules-lit-results">
-            <div class="empty-hint mono">输入关键词可查询经 CC-BY-4.0 / CC0 许可防火墙核验的文献、OpenAlex 高引论文及注册临床试验</div>
+            <div class="empty-hint mono">检索结果包含文献索引与研究登记。元数据、全文、补充材料的再利用许可需分别核对；登记不等于结果已公布。</div>
           </div>
         </section>
       </div>
@@ -1127,15 +1129,16 @@
               <span class="sec-kicker">DATA HUB · BIO-APIS · MODEL SCORECARD</span>
               <h1 class="page-title">数据来源与模型评价</h1>
               <p class="page-desc">
-                代码、模型权重与训练/评测数据集三层许可独立审计；支持一键实测 UniProt、Ensembl、RCSB PDB、OpenTargets、AlphaFold DB、GTEx、OpenAlex 等 13 个官方接口（ChEMBL/HPA 严守 ShareAlike 仅检索边界）。
+                查看站点配置的数据接口、资产目录和模型评测。接口连通、数据许可和科学有效性是不同问题；各资产应按具体版本核对。
               </p>
             </div>
             <div class="kpi-row mono" id="dh-summary-strip"></div>
           </div>
 
+          <p class="review-context" id="data-license-context">当前 <a href="https://www.proteinatlas.org/about/licence" target="_blank" rel="noopener noreferrer">HPA 许可页</a>列 CC BY 4.0，并提示第三方数据例外；<a href="https://chembl.gitbook.io/chembl-interface-documentation/frequently-asked-questions/general-questions" target="_blank" rel="noopener noreferrer">ChEMBL 数据库</a>列 CC BY-SA 3.0。历史版本与具体资产可能不同。页面“仅检索”是本站策略，不是上游一律禁止商业使用。接口返回的许可标记仍需按版本核对。</p>
           <div class="dh-subtabs" id="dh-subtabs" role="tablist" aria-label="数据与模型子视图切换">
             <button type="button" class="dh-subtab-btn active" id="dh-subtab-btn-apis" data-dh-subtab="apis" role="tab" aria-selected="true">
-              实时生物接口与靶点
+              数据接口与公开信息
             </button>
             <button type="button" class="dh-subtab-btn" id="dh-subtab-btn-datasets" data-dh-subtab="datasets" role="tab" aria-selected="false">
               数据资产与目录台账
@@ -1154,8 +1157,8 @@
           <section class="panel-surface subview-section" id="dh-connector-console">
             <div class="panel-head">
               <div>
-                <span class="sec-kicker">LIVE 13-CONNECTOR BIO-API CONSOLE</span>
-                <h2 class="panel-title">官方生物数据库实时查询控制台（13 个可在线实测 · SSRF 防护 + 文本沙箱）</h2>
+                <span class="sec-kicker">CONFIGURED BIO-API CONSOLE</span>
+                <h2 class="panel-title">数据接口查询控制台（已配置 13 个接口；可用性以返回结果为准）</h2>
               </div>
               <div class="inline-search-bar dh-conn-toolbar">
                 <select id="dh-conn-select" class="ctrl-select ctrl-select-compact mono" aria-label="选择实时生物接口"></select>
@@ -1265,7 +1268,7 @@
             <div class="panel-head">
               <div>
                 <span class="sec-kicker">FEDERATED &amp; BULK REFERENCE SOURCES</span>
-                <h2 class="panel-title">全量生物接口与静态参考目录登记表（实时查询接口 + 离线批量资产源）</h2>
+                <h2 class="panel-title">本站接口与离线资产登记表</h2>
               </div>
             </div>
             <div class="table-scroll table-scroll-tall">
@@ -1315,7 +1318,7 @@
             <div class="panel-head">
               <div>
                 <span class="sec-kicker">COMPUTE TIER TOPOLOGY</span>
-                <h2 class="panel-title">双层算力调度与保活拓扑（轻量云端控制面 + Colab 重算池）</h2>
+                <h2 class="panel-title">云端控制面与计算服务状态</h2>
               </div>
               <span class="badge mono" id="dh-compute-tier-badge">待同步运行态</span>
             </div>
@@ -1337,7 +1340,7 @@
               <div class="panel-head">
                 <div>
                   <span class="sec-kicker">TISSUE MIRNA ATLAS</span>
-                  <h2 class="panel-title">组织特异性内源 miRNA 去靶向开关库</h2>
+                  <h2 class="panel-title">组织相关 miRNA 研究条目</h2>
                 </div>
               </div>
               <div class="subview-body" id="dh-mirna-grid"></div>
@@ -1353,15 +1356,15 @@
         <section class="panel-surface page-header">
           <div class="page-header-main">
             <div>
-              <span class="sec-kicker">CLINICAL BENCHMARKS &amp; WET-LAB LOOP</span>
+              <span class="sec-kicker">REFERENCE COMPARISONS &amp; EXPERIMENTAL READOUTS</span>
               <h1 class="page-title">公开参考与实验读数</h1>
               <p class="page-desc">
-                将当前设计候选或外源序列与公开临床/标准参考序列逐项对比组成差异，并按样本量门槛（N&lt;6 仅切换锚点、N≥6 解锁项目级校准）回流湿实验读数。
+                对比候选与公开参考的计算组成差异。批准产品、研究登记和非临床参考属于不同证据；组成相近不证明临床等效或安全。项目校准的样本数门槛仅控制界面功能，不等于外部验证。
               </p>
             </div>
             <div class="kpi-row mono">
               <button type="button" class="btn-ghost mono" id="btn-bench-ask-agent">
-                让 Agent 诊断差值与优化建议 →
+                让 Agent 解释计算差值 →
               </button>
             </div>
           </div>
@@ -1371,13 +1374,13 @@
         <section class="panel-surface subview-section">
           <div class="panel-head">
             <div>
-              <span class="sec-kicker">CLINICAL BENCHMARK COMPARATOR</span>
-              <h2 class="panel-title">候选构建 vs 公开临床 / 标准参考序列差值分析</h2>
+              <span class="sec-kicker">REFERENCE COMPOSITION COMPARISON</span>
+              <h2 class="panel-title">候选与公开参考的计算差值</h2>
             </div>
             <div class="inline-search-bar">
               <span class="mono meta-muted" id="bench-selected-label">当前源：粘贴或默认测试序列</span>
               <button type="button" class="btn-primary btn-compact" id="btn-run-clinical-bench">
-                运行临床基准对比
+                运行参考对比
               </button>
             </div>
           </div>
@@ -1417,6 +1420,8 @@
               </div>
             </div>
 
+            <p class="review-source-notice" id="bench-result-source" role="status" aria-live="polite">尚未运行对比；结果来源将在返回后标示。</p>
+            <p class="review-context">Δ = 候选 − 参考。比例差的正负不表示性能优劣；应核对比较区段、分母与参考版本。化学标记是声明的元数据，不等于实测确认。</p>
             <div class="kpi-row mono" id="bench-cand-kpis" style="margin-block: 10px;"></div>
 
             <div class="table-scroll table-scroll-tall">
@@ -1429,8 +1434,8 @@
                     <th class="num-col">Δ 全长 GC</th>
                     <th class="num-col">Δ CDS GC</th>
                     <th class="num-col">Δ GC3</th>
-                    <th class="num-col">Δ m¹Ψ U4+ 串</th>
-                    <th>序列架构与合规说明</th>
+                    <th class="num-col">Δ U4+ 计数</th>
+                    <th>参考注释（未独立核验）</th>
                   </tr>
                 </thead>
                 <tbody id="bench-delta-tbody"></tbody>
@@ -1444,14 +1449,14 @@
           <div class="panel-head">
             <div>
               <span class="sec-kicker">WET-LAB ASSAY INGESTION</span>
-              <h2 class="panel-title">湿实验读数回流与预测-实测一致性散点校核 <span class="mono meta-muted" style="font-size:12px;font-weight:400;">· 本地预览模式</span></h2>
+              <h2 class="panel-title">实验读数与预测值对照 <span class="mono meta-muted" style="font-size:12px;font-weight:400;">· 本地预览模式</span></h2>
             </div>
             <div class="export-bar">
               <button type="button" class="btn-ghost mono" id="btn-load-sample-wetlab-small">
                 载入小样本示例 (N=4 · 仅切换锚点)
               </button>
               <button type="button" class="btn-ghost mono" id="btn-load-sample-wetlab-cal">
-                载入批次校准示例 (N=8 · 解锁校准)
+                载入校准界面示例（不计入验证证据）
               </button>
               <button type="button" class="btn-primary btn-compact" id="btn-parse-wetlab">
                 解析并绘制散点
@@ -1564,7 +1569,7 @@
       </div>
       <div class="dlg-body">
         <div class="selftest-head-bar">
-          <span class="mono" id="selftest-summary">准备就绪</span>
+          <span class="mono" id="selftest-summary">尚未运行</span>
           <button type="button" class="btn-primary btn-compact" id="btn-trigger-selftest" autofocus>
             重新运行 6 项实测
           </button>
@@ -1579,11 +1584,12 @@
     <!-- Native Modal Dialog 3: Scientific & Legal Boundaries Drawer -->
     <dialog id="modal-boundaries" class="native-dialog dlg-wide" closedby="any" aria-labelledby="dlg-boundaries-title">
       <div class="dlg-head">
-        <h1 id="dlg-boundaries-title" class="dlg-title">科学假设边界、双轨 FTO 与洁净室方法声明</h1>
+        <h1 id="dlg-boundaries-title" class="dlg-title">科学证据、许可策略与方法说明</h1>
         <form method="dialog">
           <button type="submit" value="cancel" class="btn-ghost mono" aria-label="关闭边界说明">✕</button>
         </form>
       </div>
+      <p class="review-context" style="margin:0 24px;">这里展示站点规则与方法说明，不构成科学验证、合规认证或专利自由实施结论。</p>
       <div class="dlg-body" id="boundaries-body"></div>
       <div class="dlg-foot">
         <button type="button" class="btn-ghost" id="btn-close-boundaries">关闭</button>
@@ -1635,6 +1641,6 @@
         <div id="result-reading-panel" role="tabpanel" aria-labelledby="output-score" tabindex="0"></div>
       </div>
     </dialog>
-    <script src="./interpretation.js?v=1" defer></script>
+    <script src="./interpretation.js?v=2" defer></script>
   </body>
 </html>

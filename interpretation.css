@@ -69,3 +69,7 @@ button,input,select,textarea,summary{touch-action:manipulation;}
 
 .site-return-link{display:inline-flex;align-items:center;gap:6px;min-height:32px;font-size:12px;line-height:1.5;color:var(--reading-blue);text-decoration:underline;text-underline-offset:3px;white-space:nowrap;}
 .site-return-link:hover{color:var(--reading-teal);}
+
+.review-context{font-size:12px;line-height:1.75;color:var(--reading-ink);opacity:.82;max-width:100ch;margin:14px 0;padding:10px 0;border-top:1px solid var(--reading-line);}.review-context a{color:var(--reading-blue);text-decoration:underline;text-underline-offset:3px;}
+
+.review-source-notice{margin:14px 0;padding:14px 16px;font-size:14px;line-height:1.8;background:var(--reading-surface);color:var(--reading-ink);border-left:3px solid var(--reading-teal);}.review-source-notice[data-result-source="local-demonstration"]{border-left-color:#a96b20;font-weight:600;}

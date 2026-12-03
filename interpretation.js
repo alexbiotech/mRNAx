@@ -36,3 +36,78 @@
   compactTools();mq.addEventListener('change',compactTools);
   render('score');
 })();
+
+// Presentation-only corrections for labels re-rendered by the unchanged workbench.
+// Do not alter input values, data attributes, request payloads, numerical results or raw responses.
+(() => {
+  'use strict';
+  const replacements = [
+    ['发送请求后，此处将实时展示 Agent 思考片段、搜索库与所选科学算法', '此处显示工作流事件、检索来源、计算日志与可用的推理摘要；自动解释不是实验验证。'],
+    ['Agent 规划思路（第 ', 'Agent 返回的规划摘要（第 '],
+    ['仅检索 ShareAlike · 严禁商用导出与训练', '本站策略：仅检索'],
+    ['仅检索 ShareAlike', '本站策略：仅检索'],
+    ['严禁商用导出与训练', '本站策略不启用商业导出或训练'],
+    ['m¹Ψ U4+ 滑移串', 'U4+ 计算计数'],
+    ['待测全长', '输入长度'],
+    ['商用洁净 Clean', '站点许可策略'],
+    ['commercial_clean · 可商用证据', 'commercial_clean · 站点策略'],
+    ['商业洁净资产', '按站点策略归类的资产'],
+    ['Clean-Room 隔离提示：', '站点策略说明：'],
+    ['该数据源遵循 ', '接口返回的许可标记为 '],
+    ['仅作页面只读检索对照，系统已物理阻断其进入商业训练集与外部重分发包。', '本站将其列为只读检索。该策略不等于上游许可限制，也不证明后端已完成独立审计。'],
+    ['实时可执行接口', '已配置查询接口'],
+    ['三层洁净基准', '资产条目'],
+    ['条科学规律', '条站内整理规则'],
+    ['个实时生物接口', '个配置接口'],
+    ['商业洁净轨已屏蔽非商用 ViennaRNA（仅展示纯序列滑窗）；切至 SOTA Open 可看配分函数弧图', '当前轨道未启用该结构计算；此处仅展示已有的纯序列视图。']
+  ];
+  const ids = ['monitor-steps-list', 'monitor-reasoning-strip', 'pulse-rules-count', 'pulse-apis-count', 'pulse-datasets-count', 'pulse-models-count', 'view-data-hub', 'bench-cand-kpis', 'structure-arc-svg-wrap'];
+  function clarify(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.parentElement?.closest('pre,code,textarea,input,select,script,style')) continue;
+      let next = node.nodeValue;
+      replacements.forEach(([before, after]) => { next = next.split(before).join(after); });
+      if (root.id === 'pulse-models-count') next = next.replace(/(\d+) 平台 · (\d+) 模型$/, '$1 平台 · $2 配置选项');
+      if (next !== node.nodeValue) node.nodeValue = next;
+    }
+  }
+  ids.forEach(id => {
+    const root = document.getElementById(id);
+    if (!root) return;
+    clarify(root);
+    new MutationObserver(() => clarify(root)).observe(root, { childList:true, subtree:true, characterData:true });
+  });
+})();
+
+// Track provenance at the display boundary. The original functions still receive
+// the same arguments and return the same object; no statistics or reference data change.
+(() => {
+  'use strict';
+  const localDemonstrations = new WeakSet();
+  const originalLocal = window.computeClientClinicalBenchmark;
+  const originalRender = window.renderClinicalBenchmarkTable;
+  if (typeof originalLocal !== 'function' || typeof originalRender !== 'function') return;
+  window.computeClientClinicalBenchmark = function (...args) {
+    const result = originalLocal.apply(this, args);
+    if (result && typeof result === 'object') localDemonstrations.add(result);
+    return result;
+  };
+  window.renderClinicalBenchmarkTable = function (...args) {
+    const rendered = originalRender.apply(this, args);
+    const local = Boolean(args[0] && localDemonstrations.has(args[0]));
+    const note = document.getElementById('bench-result-source');
+    const kpis = document.getElementById('bench-cand-kpis');
+    const table = document.getElementById('bench-delta-tbody')?.closest('.table-scroll');
+    if (kpis) kpis.hidden = local;
+    if (table) table.hidden = local;
+    if (note) {
+      note.dataset.resultSource = local ? 'local-demonstration' : 'service-return';
+      note.textContent = local
+        ? '当前仅有本地近似示意，无法据此作临床对比。来源未核验，数值表暂不展示。'
+        : '当前为服务端返回记录。请核对来源、参考版本和比较范围；此处没有完成独立核验。';
+    }
+    return rendered;
+  };
+})();
