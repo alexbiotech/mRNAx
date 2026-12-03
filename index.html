@@ -3,7 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>mRNAx v4.0 · AI-Native Agentic RNA Workbench</title>
+    <title>mRNAx · RNA 研究工作台</title>
+    <meta name="description" content="RNA研究工作台：比较已有计算结果，核对文献、数据与实验依据。">
+    <meta name="theme-color" content="#ffffff">
     <link
       rel="icon"
       type="image/svg+xml"
@@ -16,8 +18,10 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css?v=4.1.0" />
+      <link rel="stylesheet" href="./interpretation.css?v=1">
   </head>
   <body>
+    <a class="reading-skip" href="#workspace-root">跳到研究工作区</a>
     <!-- Direction D (A+C Hybrid): Collapsible Left Navigation Rail + Wide High-Density AI-Native Shell -->
     <div class="app-shell" id="app-shell" data-rail-collapsed="false" data-active-tab="studio">
       <aside class="nav-rail" id="nav-rail" aria-label="主导航栏">
@@ -96,7 +100,7 @@
           </button>
         </nav>
 
-        <div class="nav-rail-actions">
+        <details class="mobile-workspace-tools" id="mobile-workspace-tools" open><summary>项目与设置</summary><div class="nav-rail-actions">
           <button type="button" class="nav-util-btn" id="btn-new-session" title="新建项目">
             <span class="nav-ico-glyph mono">+</span>
             <span class="nav-rail-label">新建项目</span>
@@ -117,7 +121,7 @@
             </summary>
             <div class="dropdown-panel">
               <button type="button" class="menu-item" id="btn-run-selftest">
-                运行 6/6 全链路实时自测
+                运行接口自检
               </button>
               <button type="button" class="menu-item" id="preset-egfp">
                 载入标准 eGFP (239 aa)
@@ -142,6 +146,7 @@
           </button>
         </div>
 
+        </details>
         <div class="nav-rail-footer">
           <div class="gw-status" title="7x24 Control Plane Status">
             <span class="dot" id="dot-gateway"></span>
@@ -155,6 +160,7 @@
           >
             Agent: 配置密钥
           </button>
+          <a class="site-return-link" href="https://alexbiotech.github.io/zh/biotechnology/" target="_blank" rel="noopener noreferrer" aria-label="返回生物科技主站，在新标签页打开" title="生物科技主站 · 在新标签页打开"><span aria-hidden="true">↗</span><span class="nav-rail-label">生物科技主站</span></a>
           <span class="mono meta-muted nav-rail-engine hide-sm nav-rail-label" id="pill-engine">Engine: —</span>
         </div>
       </aside>
@@ -183,6 +189,7 @@
           </div>
 
           <div class="top-right">
+            <button type="button" class="result-reading-entry" data-open-reading>结果解读</button>
             <button
               type="button"
               class="btn-ghost hide-mobile-copilot-btn"
@@ -194,7 +201,7 @@
           </div>
         </header>
 
-        <main class="workspace" id="workspace-root">
+        <main class="workspace" id="workspace-root" tabindex="-1">
           <!-- Strictly Scoped Error / Clarification / Auth Banner (Zero Debug Clutter on Normal Runs) -->
           <section id="banner-notes" class="notice-banner" role="status" aria-live="polite" hidden></section>
 
@@ -210,7 +217,7 @@
                   <div class="welcome-head-row">
                     <div>
                       <div class="welcome-kicker mono">mRNAx v4.0 · AI-NATIVE AGENTIC RNA WORKBENCH</div>
-                      <h1 class="welcome-title">今天想设计或验证什么 RNA 构建？</h1>
+                      <h1 class="welcome-title">RNA 研究工作台</h1>
                     </div>
                     <div class="welcome-live-chips mono">
                       <span class="kpi-pill">3 模态协同</span>
@@ -219,8 +226,9 @@
                     </div>
                   </div>
                   <p class="welcome-subtitle">
-                    输入蛋白靶点、修饰与工程约束，实时观察 Agent 思维规划、数据库检索与热力学/多头代理计算轨迹；生成后可随时追问设计原理、单点锁定改酶或对比多方案权衡。
+                    比较候选的计算结果，追溯数据与文献，并记录实验依据。模型评分、结构估计和生物学效果需要分别解读。
                   </p>
+                  <div class="result-reading-context"><p>计算结果用于形成和比较研究假设。结论还取决于数据适用范围、对照与独立验证。</p><button type="button" class="result-reading-entry" data-open-reading>了解四类输出</button></div>
                 </div>
 
             <!-- Active Session Conversation Header (shown when data-studio-state="active") -->
@@ -742,7 +750,7 @@
                 <div class="panel-head">
                   <div class="panel-head-left">
                     <span class="sec-kicker">CANDIDATES</span>
-                    <h2 class="panel-title" id="txt-cand-count">0 条合格候选</h2>
+                    <h2 class="panel-title" id="txt-cand-count">0 条合格候选</h2><span class="candidate-reading-note">通过计算筛选仍需实验验证</span>
                   </div>
 
                   <span class="meta-muted mono">点击每行「解释」或「微调」可查看说明或继续调整</span>
@@ -897,7 +905,7 @@
                     </div>
                   </div>
                   <div class="export-action-card">
-                    <div class="export-card-title">QC 质控档案、化学元数据与 CLI 重放</div>
+                    <div class="export-card-title">计算检查档案、元数据与记录导出</div>
                     <p class="export-card-desc">预览或保存完整 HTML QC Dossier、修饰化学 JSON 与本地 Clean-Room 确定性重放命令。</p>
                     <div class="export-tab-btns">
                       <button type="button" class="btn-ghost mono" data-export-proxy="btn-dl-dossier">预览/下载 QC 档案 (.html)</button>
@@ -923,7 +931,7 @@
           <div class="page-header-main">
             <div>
               <span class="sec-kicker">SCIENTIFIC RULEBOOK &amp; EVIDENCE ATLAS</span>
-              <h1 class="page-title">mRNA 定量序列工程规律图谱与文献溯源</h1>
+              <h1 class="page-title">文献与研究规律</h1>
               <p class="page-desc">
                 严格执行实验室谱系与底层数据集去重：跨实验室实证（Cross-Lab Verified）要求至少 2 个独立湿实验谱系且方向一致；计算代理输出绝不计作生物复现。每条规律均可直接唤起 Agent 解释机理与权衡。
               </p>
@@ -1117,7 +1125,7 @@
           <div class="page-header-main">
             <div>
               <span class="sec-kicker">DATA HUB · BIO-APIS · MODEL SCORECARD</span>
-              <h1 class="page-title">三层洁净室数据资产中心、13 个实时生物接口与代理模型评测卡</h1>
+              <h1 class="page-title">数据来源与模型评价</h1>
               <p class="page-desc">
                 代码、模型权重与训练/评测数据集三层许可独立审计；支持一键实测 UniProt、Ensembl、RCSB PDB、OpenTargets、AlphaFold DB、GTEx、OpenAlex 等 13 个官方接口（ChEMBL/HPA 严守 ShareAlike 仅检索边界）。
               </p>
@@ -1346,7 +1354,7 @@
           <div class="page-header-main">
             <div>
               <span class="sec-kicker">CLINICAL BENCHMARKS &amp; WET-LAB LOOP</span>
-              <h1 class="page-title">已获批/临床参考构建横向对比与湿实验双速校准闭环</h1>
+              <h1 class="page-title">公开参考与实验读数</h1>
               <p class="page-desc">
                 将当前设计候选或外源序列与公开临床/标准参考序列逐项对比组成差异，并按样本量门槛（N&lt;6 仅切换锚点、N≥6 解锁项目级校准）回流湿实验读数。
               </p>
@@ -1549,7 +1557,7 @@
     <!-- Native Modal Dialog 2: 6/6 End-to-End Live Self-Test -->
     <dialog id="modal-selftest" class="native-dialog dlg-wide" closedby="any" aria-labelledby="dlg-selftest-title">
       <div class="dlg-head">
-        <h1 id="dlg-selftest-title" class="dlg-title">全链路端到端实时 I/O 自测 (6 项)</h1>
+        <h1 id="dlg-selftest-title" class="dlg-title">连接与接口自检（6 项）</h1>
         <form method="dialog">
           <button type="submit" value="cancel" class="btn-ghost mono" aria-label="关闭自测">✕</button>
         </form>
@@ -1599,7 +1607,7 @@
     <!-- Native Modal Dialog 5: QC Dossier Preview & Download -->
     <dialog id="modal-dossier-preview" class="native-dialog dlg-xl" closedby="any" aria-labelledby="dlg-dossier-title">
       <div class="dlg-head">
-        <h1 id="dlg-dossier-title" class="dlg-title">构建质量控制与合规核验档案 (QC Dossier)</h1>
+        <h1 id="dlg-dossier-title" class="dlg-title">计算检查与来源记录（QC Dossier）</h1>
         <form method="dialog">
           <button type="submit" value="cancel" class="btn-ghost mono" aria-label="关闭档案">✕</button>
         </form>
@@ -1614,5 +1622,19 @@
     </dialog>
 
     <script src="./app.js?v=4.1.0"></script>
+
+    <dialog id="result-reading-dialog" aria-labelledby="result-reading-title">
+      <div class="result-reading-shell">
+        <header class="reading-dialog-head"><div><h1 id="result-reading-title">计算结果说明</h1><p>选择一种输出，查看它回答的问题，以及结论还需要哪些证据。</p></div><button type="button" id="close-result-reading" aria-label="关闭结果说明">关闭</button></header>
+        <div class="output-reading-tabs" role="tablist" aria-label="输出类型">
+          <button type="button" id="output-score" data-output-kind="score" role="tab" aria-controls="result-reading-panel" aria-selected="true">模型评分</button>
+          <button type="button" id="output-structure" data-output-kind="structure" role="tab" aria-controls="result-reading-panel" aria-selected="false" tabindex="-1">结构估计</button>
+          <button type="button" id="output-reference" data-output-kind="reference" role="tab" aria-controls="result-reading-panel" aria-selected="false" tabindex="-1">公开参考</button>
+          <button type="button" id="output-measured" data-output-kind="measured" role="tab" aria-controls="result-reading-panel" aria-selected="false" tabindex="-1">实测读数</button>
+        </div>
+        <div id="result-reading-panel" role="tabpanel" aria-labelledby="output-score" tabindex="0"></div>
+      </div>
+    </dialog>
+    <script src="./interpretation.js?v=1" defer></script>
   </body>
 </html>
