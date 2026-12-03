@@ -37,6 +37,118 @@
   render('score');
 })();
 
+// Display provenance for a local plot, without treating rows as verified measurements.
+(() => {
+  'use strict';
+  const input = document.getElementById('wetlab-input');
+  const note = document.getElementById('wetlab-result-source');
+  const plot = document.getElementById('wetlab-svg-wrap');
+  const gate = document.getElementById('wetlab-gate-banner');
+  if (!input || !note || !plot || !gate) return;
+  const examples = new Set();
+  const originalLoad = window.loadWetLabSampleRows;
+  if (typeof originalLoad === 'function') {
+    window.loadWetLabSampleRows = function (...args) {
+      const result = originalLoad.apply(this, args);
+      examples.add(input.value.trim());
+      return result;
+    };
+  }
+  function clarifyPlot() {
+    const svg = plot.querySelector('svg');
+    plot.hidden = false;
+    gate.hidden = false;
+    if (!svg) {
+      note.dataset.resultSource = 'not-parsed';
+      note.textContent = '没有可显示的输入记录；尚未形成结果或验证证据。';
+      gate.textContent = '请提供可解析的 CSV 或 JSON 记录。';
+      return;
+    }
+    const teaching = examples.has(input.value.trim());
+    note.dataset.resultSource = teaching ? 'teaching-example' : 'user-provided';
+    note.textContent = teaching
+      ? '教学示例：散点来自页面内置示例，不是实测数据，不计入模型验证。'
+      : '用户提供数据：测量来源、对照与单位尚未核验，不能仅凭绘图认定为实测证据。';
+    gate.className = 'dual-speed-box mono';
+    gate.textContent = teaching
+      ? '样本点和相关性仅用于展示界面。这里未运行校准，也不提供下一轮研究建议。'
+      : '图中统计仅描述当前输入。这里未完成独立验证或校准，不作最优候选判断。';
+    svg.setAttribute('aria-label', teaching ? '教学示例散点图（非实验验证）' : '用户提供数据散点图（来源未核验）');
+    svg.querySelectorAll('text').forEach(label => {
+      if (label.textContent.startsWith('Observed (')) label.textContent = label.textContent.replace('Observed (', teaching ? 'Example value (' : 'Provided value (');
+    });
+  }
+  new MutationObserver(clarifyPlot).observe(plot, { childList:true });
+  input.addEventListener('input', () => {
+    note.dataset.resultSource = 'input-changed';
+    note.textContent = '输入已更改；重新绘图前，上一份图表暂不展示。导入数据的来源仍需核对。';
+    plot.hidden = true;
+    gate.hidden = true;
+  });
+})();
+
+// A catalog response is metadata, not scientific validation.
+(() => {
+  'use strict';
+  const original = window.renderDataHub;
+  if (typeof original !== 'function') return;
+  window.renderDataHub = function (...args) {
+    const result = original.apply(this, args);
+    const note = document.getElementById('data-hub-result-source');
+    const local = typeof FALLBACK_DATA_HUB !== 'undefined' && args[0] === FALLBACK_DATA_HUB;
+    if (note) {
+      note.dataset.resultSource = local ? 'built-in-catalog' : 'returned-catalog';
+      note.textContent = local
+        ? '当前显示内置目录快照。条目数、许可标签和接口配置不表示已联网测试或完成独立核验。'
+        : '当前显示返回的目录记录，缺失字段可能沿用内置默认值。来源、版本、许可和接口可用性仍需逐项核对。';
+    }
+    return result;
+  };
+})();
+
+// Hide approximate structure displays; original calculations and objects stay unchanged.
+(() => {
+  'use strict';
+  const localProfiles = new WeakSet();
+  const originalLocal = window.computeClientStructureProfile;
+  const originalRender = window.renderStructureVisuals;
+  if (typeof originalLocal !== 'function' || typeof originalRender !== 'function') return;
+  window.computeClientStructureProfile = function (...args) {
+    const result = originalLocal.apply(this, args);
+    if (result && typeof result === 'object') localProfiles.add(result);
+    return result;
+  };
+  window.renderStructureVisuals = function (...args) {
+    const result = originalRender.apply(this, args);
+    const profile = args[0];
+    if (!profile) return result;
+    const engines = Array.isArray(profile.engines_used) ? profile.engines_used.join(' ') : '';
+    const local = localProfiles.has(profile);
+    const approximate = local || profile.mfe_method === 'pure_seq_gc_approx' || /pureseqapprox/i.test(engines);
+    const note = document.getElementById('structure-result-source');
+    const badge = document.getElementById('structure-source-badge');
+    const kpis = document.getElementById('structure-kpi-strip');
+    const plots = document.querySelector('#structure-workbench .structure-plots-grid');
+    const pins = document.getElementById('motif-pins-strip');
+    if (kpis) kpis.hidden = approximate;
+    if (plots) plots.hidden = approximate;
+    if (pins) pins.hidden = approximate;
+    if (badge) {
+      badge.textContent = approximate ? '近似记录 · 不展示数值与预测图' : '计算记录 · 尚未独立核验';
+      badge.className = 'badge mono';
+    }
+    if (note) {
+      note.dataset.resultSource = local ? 'local-approximation' : approximate ? 'declared-approximation' : 'calculation-record';
+      note.textContent = approximate
+        ? '当前仅有近似记录，数值和预测图暂不展示；它们不能替代结构计算或实验测量。'
+        : '当前显示计算记录；方法标记来自返回对象，尚未独立核验。计算结构与实际细胞中的结构、功能是不同证据。';
+    }
+    if (!approximate && pins && !Array.isArray(profile.motifs)) pins.textContent = '当前记录没有提供位点列表，不能据此认定未发现风险。';
+    else if (!approximate && pins && profile.motifs.length === 0) pins.textContent = '当前计算记录未列出匹配位点；不构成生物安全或功能结论。';
+    return result;
+  };
+})();
+
 // Presentation-only corrections for labels re-rendered by the unchanged workbench.
 // Do not alter input values, data attributes, request payloads, numerical results or raw responses.
 (() => {
@@ -52,6 +164,10 @@
     ['商用洁净 Clean', '站点许可策略'],
     ['commercial_clean · 可商用证据', 'commercial_clean · 站点策略'],
     ['商业洁净资产', '按站点策略归类的资产'],
+    ['一键实测', '接口测试'],
+    ['生成后展示真实比例五段分子架构图谱', '生成后展示按当前计算比例绘制的区段注释'],
+    ['实测完成：', '接口与流程测试完成：'],
+    ['正在向 7×24 服务器执行真实端到端测试...', '正在运行接口与流程测试；这不是生物实验或科学验证。'],
     ['Clean-Room 隔离提示：', '站点策略说明：'],
     ['该数据源遵循 ', '接口返回的许可标记为 '],
     ['仅作页面只读检索对照，系统已物理阻断其进入商业训练集与外部重分发包。', '本站将其列为只读检索。该策略不等于上游许可限制，也不证明后端已完成独立审计。'],
@@ -61,7 +177,7 @@
     ['个实时生物接口', '个配置接口'],
     ['商业洁净轨已屏蔽非商用 ViennaRNA（仅展示纯序列滑窗）；切至 SOTA Open 可看配分函数弧图', '当前轨道未启用该结构计算；此处仅展示已有的纯序列视图。']
   ];
-  const ids = ['monitor-steps-list', 'monitor-reasoning-strip', 'pulse-rules-count', 'pulse-apis-count', 'pulse-datasets-count', 'pulse-models-count', 'view-data-hub', 'bench-cand-kpis', 'structure-arc-svg-wrap'];
+  const ids = ['monitor-steps-list', 'monitor-reasoning-strip', 'pulse-rules-count', 'pulse-apis-count', 'pulse-datasets-count', 'pulse-models-count', 'view-data-hub', 'bench-cand-kpis', 'structure-arc-svg-wrap', 'prop-track-wrap', 'selftest-summary'];
   function clarify(root) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let node;
