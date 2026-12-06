@@ -181,7 +181,7 @@
               id="global-agent-input"
               class="global-agent-input"
               aria-label="跨页面快速向 Agent 提问"
-              placeholder="从当前页面问 Agent：规律机制、生物数据库查询或指标优化… (⌘K / Enter)"
+              placeholder="向 Agent 提问… (⌘K / Enter)"
             />
             <button type="button" class="btn-primary btn-compact" id="btn-global-agent-send">
               问 Agent ↵
@@ -225,10 +225,7 @@
                       <span class="kpi-pill">双轨 Clean-Room</span>
                     </div>
                   </div>
-                  <p class="welcome-subtitle">
-                    比较候选的计算结果，追溯数据与文献，并记录实验依据。模型评分、结构估计和生物学效果需要分别解读。
-                  </p>
-                  <div class="result-reading-context"><p>计算结果用于形成和比较研究假设。结论还取决于数据适用范围、对照与独立验证。</p><button type="button" class="result-reading-entry" data-open-reading>了解四类输出</button></div>
+                  <div class="result-reading-context"><button type="button" class="result-reading-entry" data-open-reading>了解四类输出</button></div>
                 </div>
 
             <!-- Active Session Conversation Header (shown when data-studio-state="active") -->
@@ -411,7 +408,7 @@
                     class="hero-textarea"
                     rows="4"
                     aria-label="自然语言设计指令、指标解析追问或单字段微调"
-                    placeholder="输入目标蛋白、修饰与约束（例如：查询 UniProt P01588 并设计人源 hEPO mRNA，保留信号肽，m1Psi 修饰，避开 BspQI；生成后可随时追问“为什么选这条？”或“对比第1名和第2名的二级结构”）..."
+                    placeholder="目标蛋白、修饰与约束…"
                   ></textarea>
                   <div class="composer-send-col">
                     <button type="button" class="btn-primary hero-send-btn" id="btn-send-turn">
@@ -425,51 +422,39 @@
                   <button type="button" id="btn-agent-rail-send" tabindex="-1">发送</button>
                 </div>
               </div>
-
-              <p class="review-context" id="model-options-context">模型菜单展示本站配置标识，可能包括历史别名；并非厂商完整目录，也不保证当前账户可用。实际服务模型、权限与可用状态以网关响应为准。站点默认不代表医学验证或性能优势。</p>
               <div class="hero-starters-section" id="hero-starters-section">
                 <div class="hero-starters-head">
                   <span class="sec-kicker">研究示例</span>
-                  <span class="meta-muted mono">调用已有研究配置；示例结果尚待独立验证</span>
                 </div>
                 <div class="hero-starters" id="hero-starters" role="group" aria-label="研究示例">
                   <button type="button" class="starter-card" id="starter-egfp">
                     <span class="starter-card-top"><span class="starter-card-title">eGFP 教学样例</span><span class="badge mono">Linear · m¹Ψ</span></span>
-                    <span class="starter-card-desc">用于阅读输入、计算结果与目标权衡，不代表已验证的生物学性能</span>
                   </button>
                   <button type="button" class="starter-card" id="starter-hepo">
                     <span class="starter-card-top"><span class="starter-card-title">人 EPO 教学示例</span><span class="badge ok mono">UniProt · Clean</span></span>
-                    <span class="starter-card-desc">持续表达属于研究目标；公开蛋白信息不证明该候选的表达或治疗效果</span>
                   </button>
                   <button type="button" class="starter-card" id="starter-dll3">
                     <span class="starter-card-top"><span class="starter-card-title">DLL3×CD3 靶点示例</span><span class="badge ok mono">研究预设</span></span>
-                    <span class="starter-card-desc">未验证的研究示例；不代表临床产品，也不构成专利或自由实施结论</span>
                   </button>
                   <button type="button" class="starter-card" id="starter-circ">
                     <span class="starter-card-top"><span class="starter-card-title">circRNA 研究示例</span><span class="badge teal mono">研究预设</span></span>
-                    <span class="starter-card-desc">阅读环状 RNA 的结构预测；实验可行性与功能仍需独立证据</span>
                   </button>
                   <button type="button" class="starter-card" id="starter-sarna">
                     <span class="starter-card-top"><span class="starter-card-title">saRNA 概念与研究示例</span><span class="badge teal mono">既有研究预设</span></span>
-                    <span class="starter-card-desc">用于区分机制概念与计算输出，不表示已验证性能或可交付构建</span>
                   </button>
                   <button type="button" class="starter-card" id="starter-ref-r">
                     <span class="starter-card-top"><span class="starter-card-title">参考序列 R 双轨对比</span><span class="badge mono">minA vs expB</span></span>
-                    <span class="starter-card-desc">比较已有计算目标下的候选差异；排序不是表达效果的实测结果</span>
                   </button>
                   <button type="button" class="starter-card" id="starter-commercial">
                     <span class="starter-card-top"><span class="starter-card-title">许可策略轨道 代理</span><span class="badge ok mono">四头计算代理</span></span>
-                    <span class="starter-card-desc">按站点政策选择计算资产；软件许可、数据权利与专利需分别判断</span>
                   </button>
                   <button type="button" class="starter-card" id="starter-tradeoffs">
                     <span class="starter-card-top"><span class="starter-card-title">Agent 解释前沿权衡</span><span class="badge mono">Glass-Box Q&amp;A</span></span>
-                    <span class="starter-card-desc">生成后让 Agent 解读帕累托前沿各目标取舍与生物物理依据</span>
                   </button>
                 </div>
               </div>
 
               <!-- Collapsible Bio-CAD Parameter Tray (preserves all structured controls in place) -->
-              <p class="review-context" id="research-preset-context">研究预设的组件资料不证明整套候选性能。组织相关选项不代表人体特异性或器官排除；结构、位点与组成检查属于计算输出，未经独立实测不能作为实验结果。</p>
               <details class="setup-fold" id="setup-fold">
           <summary class="setup-summary">
             <div class="setup-summary-left">
@@ -689,7 +674,7 @@
                 <div class="monitor-status-head">
                   <div>
                     <span class="sec-kicker">GLASS-BOX EXECUTION MONITOR</span>
-                    <h2 class="panel-title" id="glassbox-live-status">等待执行：AI Agent 或确定性引擎运行过程将在此实时透明呈现</h2>
+                    <h2 class="panel-title" id="glassbox-live-status">等待执行</h2>
                   </div>
                   <span class="badge mono" id="glassbox-model-badge">—</span>
                 </div>
@@ -702,7 +687,7 @@
                 </div>
                 <div class="monitor-reasoning-strip" id="monitor-reasoning-strip" hidden></div>
                 <div class="monitor-steps-list" id="monitor-steps-list">
-                  <div class="empty-hint mono">此处显示工作流事件、检索来源、计算日志与可用的推理摘要；自动解释不是实验验证。</div>
+                  <div class="empty-hint mono">暂无运行记录</div>
                 </div>
               </div>
             </div>
@@ -744,7 +729,7 @@
                   </div>
                 </div>
                 <div class="svg-wrap" id="pareto-svg-wrap">
-                  <div class="empty-hint mono">输入目标或选择科研模板运行后绘制二维帕累托前沿</div>
+                  <div class="empty-hint mono">暂无候选数据</div>
                 </div>
               </div>
 
@@ -752,10 +737,8 @@
                 <div class="panel-head">
                   <div class="panel-head-left">
                     <span class="sec-kicker">CANDIDATES</span>
-                    <h2 class="panel-title" id="txt-cand-count">0 条合格候选</h2><span class="candidate-reading-note">通过计算筛选仍需实验验证</span>
+                    <h2 class="panel-title" id="txt-cand-count">0 条合格候选</h2>
                   </div>
-
-                  <span class="meta-muted mono">点击每行「解释」或「微调」可查看说明或继续调整</span>
                 </div>
 
                 <div class="table-scroll">
@@ -827,7 +810,7 @@
               <div class="map-canvas" id="map-canvas">
                 <div class="ruler-row mono" id="ruler-row"></div>
                 <div class="prop-track-wrap" id="prop-track-wrap">
-                  <div class="empty-hint mono">生成后展示按当前计算比例绘制的区段注释</div>
+                  <div class="empty-hint mono">暂无区段数据</div>
                 </div>
                 <div class="seg-cards-row" id="seg-bar"></div>
                 <div class="mono meta-muted construct-modality-note" id="construct-modality-note" hidden></div>
@@ -848,7 +831,7 @@
                   </div>
                 </div>
 
-                <p class="review-source-notice" id="structure-result-source" role="status" aria-live="polite">尚未载入计算记录。结构预测不等于实测结构。</p>
+                <p class="review-source-notice" id="structure-result-source" role="status" aria-live="polite">尚未载入结构计算记录</p>
                 <div class="structure-plots-grid">
                   <div class="structure-subpanel">
                     <div class="subpanel-title-row">
@@ -856,7 +839,7 @@
                       <span class="mono meta-muted">Kozak [-15, +18] · AUG 高亮</span>
                     </div>
                     <div class="arc-svg-box" id="structure-arc-svg-wrap">
-                      <div class="empty-hint mono">选择候选后绘制起始区碱基配对概率弧图</div>
+                      <div class="empty-hint mono">暂无配对概率数据</div>
                     </div>
                   </div>
 
@@ -866,7 +849,7 @@
                       <span class="mono meta-muted">局部 MFE · GC% · U% · 开放度</span>
                     </div>
                     <div class="track-svg-box" id="structure-track-svg-wrap">
-                      <div class="empty-hint mono">选择候选后同步绘制全长滑窗多轴曲线与风险位点</div>
+                      <div class="empty-hint mono">暂无滑窗轨迹数据</div>
                     </div>
                   </div>
                 </div>
@@ -875,7 +858,7 @@
               </div>
 
               <div class="codon-inspector mono" id="seg-inspector">
-                选择候选构建后自动对齐显示区段核苷酸与三联体密码子翻译轨
+                暂无序列数据
               </div>
               </section>
             </div>
@@ -883,7 +866,7 @@
             <!-- Canvas Tab 4: Biophysical Metrics Explorer -->
             <div class="canvas-pane" id="canvas-tab-metrics" hidden>
               <div class="metrics-explorer-root" id="metrics-explorer-root">
-                <div class="empty-hint mono">生成并选中候选后，在此查看全部分项计算指标与算法出处，也可点击「问 Agent」解释或调整任意指标</div>
+                <div class="empty-hint mono">暂无计算指标</div>
               </div>
             </div>
 
@@ -899,7 +882,6 @@
                 <div class="export-tab-grid">
                   <div class="export-action-card">
                     <div class="export-card-title">注释文件与研究记录</div>
-                    <p class="export-card-desc">导出已有结果的 GenBank、CSV 或 FASTA 研究文件。文件记录不等于实测质控、制造放行或监管认可。</p>
                     <div class="export-tab-btns">
                       <button type="button" class="btn-export-main mono" data-export-proxy="btn-dl-gb">下载 GenBank (.gb)</button>
                       <button type="button" class="btn-ghost mono" data-export-proxy="btn-dl-ivt">下载 研究 CSV 文件 (.csv)</button>
@@ -909,7 +891,6 @@
                   </div>
                   <div class="export-action-card">
                     <div class="export-card-title">计算检查档案、元数据与记录导出</div>
-                    <p class="export-card-desc">预览或保存计算检查档案、声明的元数据与已有运行记录；未测项目仍属于未验证状态。</p>
                     <div class="export-tab-btns">
                       <button type="button" class="btn-ghost mono" data-export-proxy="btn-dl-dossier">预览/下载计算档案 (.html)</button>
                       <button type="button" class="btn-ghost mono" data-export-proxy="btn-dl-meta">下载 chemistry_metadata.json</button>
@@ -1115,7 +1096,7 @@
             </div>
           </div>
           <div class="subview-body" id="rules-lit-results">
-            <div class="empty-hint mono">检索结果包含文献索引与研究登记。元数据、全文、补充材料的再利用许可需分别核对；登记不等于结果已公布。</div>
+            <div class="empty-hint mono">暂无检索结果</div>
           </div>
         </section>
       </div>
@@ -1129,12 +1110,10 @@
             <div>
               <span class="sec-kicker">DATA HUB · BIO-APIS · MODEL SCORECARD</span>
               <h1 class="page-title">数据来源与模型评价</h1>
-              <p class="page-desc">
-                查看站点配置的数据接口、资产目录和模型评测。接口连通、数据许可和科学有效性是不同问题；各资产应按具体版本核对。
-              </p>
+
             </div>
             <div class="kpi-row mono" id="dh-summary-strip"></div>
-            <p class="review-source-notice" id="data-hub-result-source" role="status" aria-live="polite">目录条目和接口配置不表示已完成联网测试或科学核验。</p>
+            <p class="review-source-notice" id="data-hub-result-source" role="status" aria-live="polite">目录未加载</p>
           </div>
 
           <p class="review-context" id="data-license-context">当前 <a href="https://www.proteinatlas.org/about/licence" target="_blank" rel="noopener noreferrer">HPA 许可页</a>列 CC BY 4.0，并提示第三方数据例外；<a href="https://chembl.gitbook.io/chembl-interface-documentation/frequently-asked-questions/general-questions" target="_blank" rel="noopener noreferrer">ChEMBL 数据库</a>列 CC BY-SA 3.0。历史版本与具体资产可能不同。页面“仅检索”是本站策略，不是上游一律禁止商业使用。接口返回的许可标记仍需按版本核对。</p>
@@ -1160,7 +1139,7 @@
             <div class="panel-head">
               <div>
                 <span class="sec-kicker">CONFIGURED BIO-API CONSOLE</span>
-                <h2 class="panel-title">数据接口查询控制台（已配置 13 个接口；可用性以返回结果为准）</h2>
+                <h2 class="panel-title">数据接口查询控制台</h2>
               </div>
               <div class="inline-search-bar dh-conn-toolbar">
                 <select id="dh-conn-select" class="ctrl-select ctrl-select-compact mono" aria-label="选择实时生物接口"></select>
@@ -1182,7 +1161,7 @@
             </div>
             <div class="subview-body dh-conn-body">
               <div id="dh-conn-result" class="resolver-result-box">
-                <div class="empty-hint mono">选择上方任意生物接口并输入检索词（如 EPO、FGF21、NM_000799.4、MIMAT0000421、m1Psi frameshifting），或直接点击下方接口卡片「一键实测」。</div>
+                <div class="empty-hint mono">暂无查询结果</div>
               </div>
               <div class="dh-connectors-grid" id="dh-connectors-grid"></div>
             </div>
@@ -1193,7 +1172,7 @@
             <div class="panel-head">
               <div>
                 <span class="sec-kicker">LIVE TARGET RESOLVER · 1-CLICK TO STUDIO</span>
-                <h2 class="panel-title">靶点蛋白序列、信号肽拓扑与临床先例聚合解析（支持一键导入设计台）</h2>
+                <h2 class="panel-title">靶点蛋白序列、信号肽拓扑与临床先例</h2>
               </div>
               <div class="inline-search-bar">
                 <input
@@ -1219,7 +1198,7 @@
                 <button type="button" class="chip mono dh-quick-target" data-q="EGFP">eGFP</button>
               </div>
               <div id="dh-target-result" class="resolver-result-box">
-                <div class="empty-hint mono">点击上方靶点或输入基因名解析氨基酸序列，支持一键导入设计台</div>
+                <div class="empty-hint mono">暂无靶点数据</div>
               </div>
             </div>
           </section>
@@ -1361,7 +1340,7 @@
               <span class="sec-kicker">REFERENCE COMPARISONS &amp; EXPERIMENTAL READOUTS</span>
               <h1 class="page-title">公开参考与实验读数</h1>
               <p class="page-desc">
-                对比候选与公开参考的计算组成差异。批准产品、研究登记和非临床参考属于不同证据；组成相近不证明临床等效或安全。项目校准的样本数门槛仅控制界面功能，不等于外部验证。
+                对比候选与公开参考的计算组成差异。批准产品、研究登记和非临床参考属于不同证据；组成相近不证明临床等效或安全。
               </p>
             </div>
             <div class="kpi-row mono">
@@ -1422,7 +1401,7 @@
               </div>
             </div>
 
-            <p class="review-source-notice" id="bench-result-source" role="status" aria-live="polite">尚未运行对比；结果来源将在返回后标示。</p>
+            <p class="review-source-notice" id="bench-result-source" role="status" aria-live="polite">尚未运行对比</p>
             <p class="review-context">Δ = 候选 − 参考。比例差的正负不表示性能优劣；应核对比较区段、分母与参考版本。化学标记是声明的元数据，不等于实测确认。</p>
             <div class="kpi-row mono" id="bench-cand-kpis" style="margin-block: 10px;"></div>
 
@@ -1467,7 +1446,7 @@
           </div>
 
           <div class="subview-body">
-            <p class="review-source-notice" id="wetlab-result-source" role="status" aria-live="polite">尚未绘图。内置示例不是实验数据；导入记录的测量来源需由使用者核对。</p>
+            <p class="review-source-notice" id="wetlab-result-source" role="status" aria-live="polite">尚未绘图</p>
             <div class="two-col-equal">
               <div class="wetlab-left">
                 <label class="field-lbl">
@@ -1484,7 +1463,7 @@
 
               <div class="wetlab-right">
                 <div class="svg-wrap" id="wetlab-svg-wrap">
-                  <div class="empty-hint mono">载入或粘贴湿实验批次数据后绘制 Predicted vs Observed 散点图</div>
+                  <div class="empty-hint mono">暂无样本数据</div>
                 </div>
               </div>
             </div>
@@ -1592,7 +1571,6 @@
           <button type="submit" value="cancel" class="btn-ghost mono" aria-label="关闭边界说明">✕</button>
         </form>
       </div>
-      <p class="review-context" style="margin:0 24px;">这里展示站点规则与方法说明，不构成科学验证、合规认证或专利自由实施结论。</p>
       <div class="dlg-body" id="boundaries-body"></div>
       <div class="dlg-foot">
         <button type="button" class="btn-ghost" id="btn-close-boundaries">关闭</button>
@@ -1630,11 +1608,11 @@
       </div>
     </dialog>
 
-    <script src="./app.js?v=4.1.0"></script>
+    <script src="./app.js?v=4.1.1"></script>
 
     <dialog id="result-reading-dialog" aria-labelledby="result-reading-title">
       <div class="result-reading-shell">
-        <header class="reading-dialog-head"><div><h1 id="result-reading-title">计算结果说明</h1><p>选择一种输出，查看它回答的问题，以及结论还需要哪些证据。</p></div><button type="button" id="close-result-reading" aria-label="关闭结果说明">关闭</button></header>
+        <header class="reading-dialog-head"><div><h1 id="result-reading-title">计算结果说明</h1></div><button type="button" id="close-result-reading" aria-label="关闭结果说明">关闭</button></header>
         <div class="output-reading-tabs" role="tablist" aria-label="输出类型">
           <button type="button" id="output-score" data-output-kind="score" role="tab" aria-controls="result-reading-panel" aria-selected="true">模型评分</button>
           <button type="button" id="output-structure" data-output-kind="structure" role="tab" aria-controls="result-reading-panel" aria-selected="false" tabindex="-1">结构估计</button>
@@ -1644,6 +1622,6 @@
         <div id="result-reading-panel" role="tabpanel" aria-labelledby="output-score" tabindex="0"></div>
       </div>
     </dialog>
-    <script src="./interpretation.js?v=3" defer></script>
+    <script src="./interpretation.js?v=4" defer></script>
   </body>
 </html>

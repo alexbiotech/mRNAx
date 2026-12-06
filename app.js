@@ -1472,7 +1472,7 @@ function renderModelPickerPopover() {
     }
   }
   if (!htmlParts.length) {
-    listEl.innerHTML = `<div class="empty-hint mono">未匹配到预设模型；可在下方直接输入任意自定义 Model ID</div>`;
+    listEl.innerHTML = `<div class="empty-hint mono">未匹配到预设模型</div>`;
   } else {
     listEl.innerHTML = htmlParts.join("");
   }
@@ -1635,7 +1635,7 @@ function renderGlassBoxMonitor() {
 
   if (!listEl) return;
   if (!steps || !steps.length) {
-    listEl.innerHTML = `<div class="empty-hint mono">发送请求后，此处将实时展示 Agent 思考片段、搜索库与所选科学算法</div>`;
+    listEl.innerHTML = `<div class="empty-hint mono">暂无运行记录</div>`;
     return;
   }
 
@@ -1736,7 +1736,7 @@ function renderMetricsExplorer(cand) {
       badgeCnt.hidden = true;
       badgeCnt.textContent = "0";
     }
-    root.innerHTML = `<div class="empty-hint mono">生成并选中候选后，在此浏览全部分项计算指标、算法出处，并一键点击「问 Agent」解释或优化任意指标</div>`;
+    root.innerHTML = `<div class="empty-hint mono">暂无计算指标</div>`;
     return;
   }
 
@@ -2800,7 +2800,7 @@ function renderParetoScatter() {
   if (!wrap) return;
 
   if (!state.candidates.length) {
-    wrap.innerHTML = `<div class="empty-hint mono">输入目标或选择科研模板运行后绘制二维帕累托前沿</div>`;
+    wrap.innerHTML = `<div class="empty-hint mono">暂无候选数据</div>`;
     if (titleEl) titleEl.textContent = "多目标权衡前沿";
     if (axisSel) axisSel.hidden = true;
     return;
@@ -3105,13 +3105,13 @@ function clearSelectedConstructUI() {
   const ruler = document.getElementById("ruler-row");
   if (ruler) ruler.innerHTML = "";
   const propWrap = document.getElementById("prop-track-wrap");
-  if (propWrap) propWrap.innerHTML = `<div class="empty-hint mono">生成后展示真实比例五段分子架构图谱</div>`;
+  if (propWrap) propWrap.innerHTML = `<div class="empty-hint mono">暂无区段数据</div>`;
   const segBar = document.getElementById("seg-bar");
   if (segBar) segBar.innerHTML = "";
   const arcBox = document.getElementById("structure-arc-svg-wrap");
-  if (arcBox) arcBox.innerHTML = `<div class="empty-hint mono">选择候选后绘制起始区碱基配对概率弧图</div>`;
+  if (arcBox) arcBox.innerHTML = `<div class="empty-hint mono">暂无配对概率数据</div>`;
   const trkBox = document.getElementById("structure-track-svg-wrap");
-  if (trkBox) trkBox.innerHTML = `<div class="empty-hint mono">选择候选后同步绘制全长滑窗多轴曲线与风险位点</div>`;
+  if (trkBox) trkBox.innerHTML = `<div class="empty-hint mono">暂无滑窗轨迹数据</div>`;
   const kpiStrip = document.getElementById("structure-kpi-strip");
   if (kpiStrip) kpiStrip.innerHTML = "";
   const srcBadge = document.getElementById("structure-source-badge");
@@ -3129,7 +3129,7 @@ function clearSelectedConstructUI() {
     modNote.textContent = "";
   }
   const segInsp = document.getElementById("seg-inspector");
-  if (segInsp) segInsp.textContent = "选择候选构建后自动对齐显示区段核苷酸与三联体密码子翻译轨";
+  if (segInsp) segInsp.textContent = "暂无序列数据";
   const expBox = document.getElementById("export-provenance-box");
   if (expBox) expBox.textContent = "尚未选择候选构建";
   const traceWrap = document.getElementById("cand-rule-trace-wrap");
