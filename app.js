@@ -1376,6 +1376,15 @@ function isValidCustomModelId(modelId) {
   return /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/.test(s);
 }
 
+// Unknown status must not be confused with an explicit negative configuration.
+function serverProviderConfigured(provider) {
+  if (!state.gatewayOnline || !isOnlineGatewayStatus(state.systemStatus)) return null;
+  const ready = state.systemStatus.server_llm_providers_ready;
+  if (Array.isArray(ready)) return ready.includes(provider);
+  const fromCatalog = state.liveModelCatalog?.providers?.[provider]?.server_configured;
+  return typeof fromCatalog === "boolean" ? fromCatalog : null;
+}
+
 function syncModelTriggerButton() {
   const prov = state.llmProvider || "deepseek";
   const mdl = state.llmModel || DEFAULT_PROVIDER_MODELS[prov] || "deepseek-flash";
@@ -1384,11 +1393,8 @@ function syncModelTriggerButton() {
   if (lblEl) lblEl.textContent = `${provLabel} · ${mdl}`;
   const dotEl = document.getElementById("mp-btn-dot");
   if (dotEl && dotEl.style) {
-    const readyList = Array.isArray(state.systemStatus?.server_llm_providers_ready)
-      ? state.systemStatus.server_llm_providers_ready
-      : [];
     const hasKey =
-      (state.callerTokenAuthenticated && readyList.includes(prov)) ||
+      (state.callerTokenAuthenticated && serverProviderConfigured(prov) === true) ||
       Boolean((state.byoKeys && state.byoKeys[prov]) || state.byoKey);
     dotEl.style.background = hasKey ? "var(--ok)" : "var(--ink-muted)";
   }
@@ -1410,11 +1416,6 @@ function renderModelPickerPopover() {
       : "all";
   const q = String(state.modelPickerQuery || "").trim().toLowerCase();
   const catalogProviders = state.liveModelCatalog?.providers || {};
-  const serverReady = new Set(
-    Array.isArray(state.systemStatus?.server_llm_providers_ready)
-      ? state.systemStatus.server_llm_providers_ready
-      : []
-  );
 
   const totalByProv = {};
   for (const p of providers) {
@@ -1450,11 +1451,11 @@ function renderModelPickerPopover() {
     });
     if (!filtered.length) continue;
 
-    const isServer = Array.isArray(state.systemStatus?.server_llm_providers_ready)
-      ? serverReady.has(p) : cat?.server_configured === true;
+    const isServer = serverProviderConfigured(p);
     const hasByo = Boolean(state.byoKeys && state.byoKeys[p]);
     const statusText = hasByo ? "BYO 已配置"
-      : !isServer ? "需 BYO Key"
+      : isServer === null ? "配置待确认"
+      : isServer === false ? "需 BYO Key"
       : state.callerTokenAuthenticated ? "网关已认证" : "网关已配置 · 待认证";
     htmlParts.push(
       `<div class="mp-group-hdr"><span>${escapeHtml(PROVIDER_DISPLAY_NAMES[p] || p)}</span><span class="mono">${escapeHtml(statusText)} · ${filtered.length}</span></div>`
@@ -1543,6 +1544,7 @@ async function loadLiveModelCatalog(refresh = false) {
         syncModelOptions(state.llmProvider, { skipOpenModal: dlgOpen });
       }
       syncModelTriggerButton();
+      updateAgentAuthPill(null);
       if (state.modelPickerOpen) renderModelPickerPopover();
       updateHeroPulseCounts();
       return cat;
@@ -2250,8 +2252,7 @@ function updateAgentAuthPill(statusPayload) {
   const pill = document.getElementById("pill-agent-auth");
   if (!pill) return;
   const activeModelName = state.llmModel || DEFAULT_PROVIDER_MODELS[state.llmProvider] || "deepseek-flash";
-  const providers = state.systemStatus?.server_llm_providers_ready;
-  const configured = Array.isArray(providers) && providers.includes(state.llmProvider);
+  const configured = serverProviderConfigured(state.llmProvider);
   pill.className = "auth-pill mono muted";
   if (state.byoKey) {
     pill.className = "auth-pill mono ok";
@@ -2262,7 +2263,7 @@ function updateAgentAuthPill(statusPayload) {
     pill.textContent = `Agent: ${activeModelName} ✓`;
     pill.title = "网关已认证，服务商已配置。模型推理需另行验证";
   } else if (state.callerTokenAuthenticated) {
-    pill.textContent = Array.isArray(providers) ? "Agent: 服务商未配置" : "Agent: 配置待确认";
+    pill.textContent = configured === false ? "Agent: 服务商未配置" : "Agent: 配置待确认";
     pill.title = "网关已认证，尚未确认当前服务商可用";
   } else {
     pill.textContent = "Agent: 配置密钥";
@@ -2486,9 +2487,16 @@ function buildHeaders(
     const keyForProv =
       (creds.byoKeys && creds.byoKeys[prov]) ||
       (targetOrigin === normalizeOrigin(state.apiBase) && prov === state.llmProvider ? state.byoKey : "");
-    if (keyForProv && method === "POST" && /^\/v1\/projects\/[^/]+\/agent-chat(?:\/stream)?$/.test(path)) {
-      h["X-MRNAX-LLM-Key"] = keyForProv;
-      h["X-MRNAX-LLM-Provider"] = prov;
+    if (method === "POST" && /^\/v1\/projects\/[^/]+\/agent-chat(?:\/stream)?$/.test(path)) {
+      if (keyForProv) {
+        h["X-MRNAX-LLM-Key"] = keyForProv;
+        h["X-MRNAX-LLM-Provider"] = prov;
+      } else if (targetOrigin === normalizeOrigin(state.apiBase) && serverProviderConfigured(prov) === false) {
+        // Stop before fetch, including the JSON retry path. Other origins have independent status.
+        const err = new Error("该服务商未配置，本次未发送。请选择已配置的服务商或填写该服务商的 BYO Key。");
+        err.code = "PROVIDER_UNCONFIGURED";
+        throw err;
+      }
     }
   }
   return h;
@@ -5249,9 +5257,10 @@ function beginBusyIndicator(modeLabel, reqEpoch, requestId = "") {
 function surfaceTurnError(err, retryContext) {
   state.lastFailedTurn = retryContext || null;
   const isAuthErr = Boolean(err && err.status === 401);
+  const notSent = err?.code === "PROVIDER_UNCONFIGURED";
   const badgeOut = document.getElementById("badge-outcome");
   if (badgeOut) {
-    badgeOut.textContent = isAuthErr ? "AUTH REQUIRED" : "ERROR";
+    badgeOut.textContent = notSent ? "未发送" : isAuthErr ? "AUTH REQUIRED" : "ERROR";
     badgeOut.className = "badge mono warn";
   }
 
@@ -5274,7 +5283,7 @@ function surfaceTurnError(err, retryContext) {
       `;
     } else {
       banner.innerHTML = `
-        <strong>请求失败：</strong><code>${escapeHtml((err && err.message) || "Unknown error")}</code>
+        <strong>${notSent ? "服务商未配置" : "请求失败"}</strong> <code>${escapeHtml((err && err.message) || "Unknown error")}</code>
         <div class="banner-actions">
           ${retryContext ? '<button type="button" class="btn-primary btn-compact" data-action="retry-last">重试</button>' : ""}
           <button type="button" class="btn-ghost" data-action="open-auth">检查网关与密钥</button>
@@ -5285,8 +5294,8 @@ function surfaceTurnError(err, retryContext) {
 
   appendStreamCard(
     "err",
-    isAuthErr ? "Agent 鉴权拦截 (401)" : "请求异常",
-    isAuthErr ? "HTTP 401" : `HTTP ${(err && err.status) || "ERR"}`,
+    notSent ? "服务商未配置" : isAuthErr ? "Agent 鉴权拦截 (401)" : "请求异常",
+    notSent ? "未发送" : isAuthErr ? "HTTP 401" : `HTTP ${(err && err.status) || "ERR"}`,
     isAuthErr
       ? "未提供有效 Access Token 或 BYO API Key。请点击上方横幅配置密钥，或一键切回确定性状态机立即运行。"
       : escapeHtml((err && err.message) || "请求异常")
