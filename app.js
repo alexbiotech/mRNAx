@@ -2475,11 +2475,15 @@ function initConfig() {
     safeStorageRemove("local", "mrnax_llm_model");
   }
   const cleanStoredProv = storedProv ? storedProv.trim().toLowerCase() : "";
-  const isKnownStoredProv = Boolean(cleanStoredProv && getSupportedProviderList().includes(cleanStoredProv));
+  // A saved HKU provider remains an explicit choice before the catalog is
+  // fetched, even when the model or the separate user-choice flag is missing.
+  const isKnownStoredProv = Boolean(
+    cleanStoredProv && (isHkuTextProvider(cleanStoredProv) || getSupportedProviderList().includes(cleanStoredProv))
+  );
   const isUntouchedLegacyDefault =
     (!cleanStoredProv || cleanStoredProv === "deepseek") &&
     (!storedModel || storedModel === "deepseek-flash");
-  state.pendingStoredModel = storedModel || "";
+  state.pendingStoredModel = isHkuTextProvider(cleanStoredProv) ? "" : (storedModel || "");
   state.userChoseModel =
     safeStorageGet("local", "mrnax_user_chose_model") === "1" ||
     Boolean((isKnownStoredProv && !isUntouchedLegacyDefault) || (storedModel && storedModel !== "deepseek-flash"));
@@ -5690,7 +5694,9 @@ function updateLiveGlassTelemetry(ev, reqEpoch, expectedRequestId = "") {
   const bucket = state.telemetryByReqId[targetReqId];
   const evType = ev.type || "";
   if (evType === "turn_start") {
-    bucket.phaseLabel = `${ev.model || state.llmModel} 已接入，正在解析任务并规划工具链...`;
+    bucket.phaseLabel = isHkuTextProvider(ev.provider)
+      ? `${ev.model || state.llmModel} 正在处理只读文本…`
+      : `${ev.model || state.llmModel} 已接入，正在解析任务并规划工具链...`;
   } else if (evType === "llm_round_start") {
     bucket.phaseLabel = ev.label || `第 ${ev.round || 1} 轮 Agent 规划与推理...`;
   } else if (evType === "thinking" && ev.text) {
@@ -5946,7 +5952,7 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
   state.liveSteps = [];
   state.liveReasoning = [];
   state.livePhaseLabel = isAgent
-    ? `${state.llmModel} 已接收指令，准备调动证据检索与计算引擎...`
+    ? (isHkuTextProvider(reqProvider) ? `${reqModel} 正在处理只读文本…` : `${state.llmModel} 已接收指令，准备调动证据检索与计算引擎...`)
     : "确定性引擎正在编译与筛选 mRNA 构建...";
   if (isAgent) {
     switchCanvasTab("monitor");
@@ -5961,7 +5967,7 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
 
   const stopBusy = beginBusyIndicator(
     isAgent
-      ? `${state.llmModel} 正在分析指令并调用工具…`
+      ? (isHkuTextProvider(reqProvider) ? `${reqModel} 正在处理只读文本…` : `${state.llmModel} 正在分析指令并调用工具…`)
       : "确定性引擎正在生成与筛选序列…",
     reqEpoch,
     clientRequestId
@@ -6104,7 +6110,7 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
   state.liveSteps = [];
   state.liveReasoning = [];
   state.livePhaseLabel = isAgent
-    ? `${state.llmModel} 正在处理追问、检索与微调规划...`
+    ? (isHkuTextProvider(reqProvider) ? `${reqModel} 正在处理只读文本…` : `${state.llmModel} 正在处理追问、检索与微调规划...`)
     : "确定性引擎正在应用增量微调...";
   if (isAgent) {
     switchCanvasTab("monitor");
@@ -6119,7 +6125,7 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
 
   const stopBusy = beginBusyIndicator(
     isAgent
-      ? `${state.llmModel} 正在处理多轮追问/微调…`
+      ? (isHkuTextProvider(reqProvider) ? `${reqModel} 正在处理只读文本…` : `${state.llmModel} 正在处理多轮追问/微调…`)
       : "确定性引擎正在应用增量微调…",
     reqEpoch,
     clientRequestId
@@ -6165,6 +6171,12 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
   } finally {
     stopBusy();
   }
+}
+
+// The Enter that accepts an IME candidate belongs to the input method.
+// Some browsers clear isComposing before keydown but still expose keyCode 229.
+function shouldSubmitChatEnter(event) {
+  return event.key === "Enter" && !event.isComposing && event.keyCode !== 229;
 }
 
 async function submitComposerText(sourceEl) {
@@ -8693,7 +8705,7 @@ function wireEvents() {
     const provEl = document.getElementById("model-picker-custom-provider");
     const idEl = document.getElementById("model-picker-custom-id");
     const errEl = document.getElementById("model-picker-err");
-    const prov = (provEl?.value || state.llmProvider || "openai").trim().toLowerCase();
+    const prov = String(provEl ? provEl.value : state.llmProvider || "").trim().toLowerCase();
     const customId = (idEl?.value || "").trim();
     if (!isValidCustomModelId(customId)) {
       if (errEl) {
@@ -8705,18 +8717,25 @@ function wireEvents() {
       if (idEl && typeof idEl.focus === "function") idEl.focus();
       return;
     }
+    // Reject an absent, stale or fixed provider before changing any model.
+    if (!prov || isHkuTextProvider(prov) || setProviderPreference(prov, { userInitiated: true }) === false) {
+      if (errEl) {
+        errEl.hidden = false;
+        errEl.textContent = "请先选择可使用自定义模型的服务商。港大只读对话使用固定模型，当前选择未改变。";
+      }
+      return;
+    }
     if (errEl) {
       errEl.hidden = true;
       errEl.textContent = "";
     }
-    setProviderPreference(prov, { userInitiated: true });
     setModelPreference(customId, { userInitiated: true, parseCompound: false });
     if (idEl) idEl.value = "";
     toggleModelPickerPopover(false);
   };
   document.getElementById("btn-model-picker-apply")?.addEventListener("click", applyCustomPickerModel);
   document.getElementById("model-picker-custom-id")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
+    if (shouldSubmitChatEnter(e)) {
       e.preventDefault();
       applyCustomPickerModel();
     }
@@ -9227,7 +9246,7 @@ function wireEvents() {
     submitComposerText(document.getElementById("input-utterance"));
   });
   document.getElementById("input-utterance")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (shouldSubmitChatEnter(e) && !e.shiftKey) {
       e.preventDefault();
       submitComposerText(document.getElementById("input-utterance"));
     }
@@ -9237,7 +9256,7 @@ function wireEvents() {
     submitComposerText(document.getElementById("agent-rail-input"));
   });
   document.getElementById("agent-rail-input")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (shouldSubmitChatEnter(e) && !e.shiftKey) {
       e.preventDefault();
       submitComposerText(document.getElementById("agent-rail-input"));
     }
@@ -9351,7 +9370,7 @@ function wireEvents() {
   };
   document.getElementById("btn-global-agent-send")?.addEventListener("click", submitGlobalAgentBar);
   document.getElementById("global-agent-input")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
+    if (shouldSubmitChatEnter(e)) {
       e.preventDefault();
       submitGlobalAgentBar();
     }
