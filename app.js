@@ -19,7 +19,15 @@ const FALLBACK_DLL3_CD3 = {
   accession_or_source: "SYNTHETIC_NON_PROPRIETARY_DLL3_CD3_DUAL_CHAIN_DEMO_V1",
 };
 
+// These opt-in routes are advertised by a signed-in gateway, never by a browser key.
+const HKU_TEXT_MODELS = Object.freeze({ "hku-kimi": "Kimi-K3.1-Pro", "hku-gemini": "gemini-4-neon" });
+function isHkuTextProvider(provider) {
+  return Object.prototype.hasOwnProperty.call(HKU_TEXT_MODELS, provider);
+}
+
 const PROVIDER_DISPLAY_NAMES = {
+  "hku-kimi": "港大 Kimi（只读文本）",
+  "hku-gemini": "港大 Gemini（High · 只读文本）",
   openai: "OpenAI",
   gemini: "Gemini",
   zai: "Z.AI",
@@ -1975,6 +1983,11 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
   }
   const streamPath = jsonPath.endsWith("/agent-chat") ? `${jsonPath}/stream` : jsonPath;
   const observeAuth = agentAuthObserver(streamPath, targetBase, includeAuth);
+  const textOnly = isHkuTextProvider(explicitProvider || state.llmProvider);
+  const fallback = () => {
+    if (textOnly) throw new Error("港大对话未收到完整结果，未自动重发。请先核对本次请求状态。");
+    return apiFetch(jsonPath, options);
+  };
   const reqHeaders = {
     ...buildHeaders(streamPath, fetchOpts.method || "POST", explicitProjectKey, includeAuth, explicitProvider, targetBase),
     ...(options.headers || {}),
@@ -1990,11 +2003,11 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
       headers: reqHeaders,
     });
   } catch (netErr) {
-    return apiFetch(jsonPath, options);
+    return fallback();
   }
 
   if (resp.status === 404 || resp.status === 405) {
-    return apiFetch(jsonPath, options);
+    return fallback();
   }
 
   const contentType = String(resp.headers?.get?.("content-type") || "").toLowerCase();
@@ -2015,7 +2028,7 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
 
   if (!contentType.includes("text/event-stream") || !resp.body || typeof resp.body.getReader !== "function") {
     if (contentType.includes("text/event-stream")) {
-      return apiFetch(jsonPath, options);
+      return fallback();
     }
     const text = await resp.text();
     let data = null;
@@ -2069,26 +2082,59 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
   } catch (err) {
     if (streamErr || (err && Number(err.status) >= 400)) throw err;
     if (!finalResult) {
-      return apiFetch(jsonPath, options);
+      return fallback();
     }
   }
 
   if (finalResult) return finalResult;
-  return apiFetch(jsonPath, options);
+  return fallback();
 }
 
 function getSupportedProviderList() {
   const base = ["deepseek", "openai", "kimi", "qwen", "gemini", "zai", "anthropic"];
-  const extras = Object.keys(state.supportedModels || {}).filter((p) => !base.includes(p));
+  const extras = Object.keys(state.supportedModels || {}).filter((p) =>
+    !base.includes(p) && (!isHkuTextProvider(p) || state.supportedModels[p]?.includes(HKU_TEXT_MODELS[p]))
+  );
+  // Keep an explicit choice during refresh without treating it as configured.
+  if (isHkuTextProvider(state.llmProvider) && !extras.includes(state.llmProvider)) extras.push(state.llmProvider);
   return [...base, ...extras];
 }
 
 function getModelsForProvider(provider) {
+  if (isHkuTextProvider(provider)) return [HKU_TEXT_MODELS[provider]];
   const curated = SUPPORTED_PROVIDER_MODELS[provider] || [];
   const runtime = (state.supportedModels && state.supportedModels[provider]) || [];
   const merged = Array.from(new Set([...runtime, ...curated]));
   if (merged.length) return merged;
   return [state.defaultModels[provider] || DEFAULT_PROVIDER_MODELS[provider] || "deepseek-flash"];
+}
+
+function syncGatewayProviderOptions(select, providers) {
+  if (!select?.options || typeof select.appendChild !== "function" || typeof document.createElement !== "function") return;
+  for (const option of Array.from(select.options)) {
+    if (option.dataset?.gatewayProvider && !providers.includes(option.value)) option.remove();
+  }
+  const present = new Set(Array.from(select.options, option => option.value));
+  for (const p of providers) {
+    if (present.has(p)) continue;
+    const opt = document.createElement("option");
+    opt.value = p;
+    opt.textContent = PROVIDER_DISPLAY_NAMES[p] || p;
+    if (opt.dataset) opt.dataset.gatewayProvider = "1";
+    select.appendChild(opt);
+  }
+}
+
+function syncGatewayKeyFields(provider) {
+  const fixed = isHkuTextProvider(provider);
+  for (const id of ["cfg-byo-key", "cfg-llm-custom-model"]) {
+    const input = document.getElementById(id);
+    if (!input) continue;
+    input.disabled = fixed;
+    if (fixed) input.value = "";
+  }
+  const hint = document.getElementById("cfg-hku-hint");
+  if (hint) hint.hidden = !fixed;
 }
 
 function syncModelOptions(provider, { skipOpenModal = false } = {}) {
@@ -2099,6 +2145,7 @@ function syncModelOptions(provider, { skipOpenModal = false } = {}) {
     Boolean(state.llmModel) &&
     isValidCustomModelId(state.llmModel) &&
     prov === state.llmProvider &&
+    !isHkuTextProvider(prov) &&
     Boolean(state.userChoseModel);
   const models =
     !baseModels.includes(state.llmModel) && keepCustom ? [...baseModels, state.llmModel] : baseModels;
@@ -2106,7 +2153,9 @@ function syncModelOptions(provider, { skipOpenModal = false } = {}) {
     (state.defaultModels && state.defaultModels[prov]) ||
     DEFAULT_PROVIDER_MODELS[prov] ||
     models[0];
-  if (!models.includes(state.llmModel)) {
+  if (isHkuTextProvider(prov)) {
+    state.llmModel = HKU_TEXT_MODELS[prov];
+  } else if (!models.includes(state.llmModel)) {
     state.llmModel = fallback;
   }
   const dlgSettings = document.getElementById("modal-settings");
@@ -2157,7 +2206,11 @@ function syncModelOptions(provider, { skipOpenModal = false } = {}) {
 
   if (!(skipOpenModal && modalOpen)) {
     const cfgProv = document.getElementById("cfg-llm-provider");
-    if (cfgProv && !modalOpen) cfgProv.value = prov;
+    if (!modalOpen) {
+      syncGatewayProviderOptions(cfgProv, providers);
+      if (cfgProv) cfgProv.value = prov;
+      syncGatewayKeyFields(prov);
+    }
     const cfgSel = document.getElementById("cfg-llm-model");
     if (cfgSel) {
       if (typeof document.createElement === "function" && typeof cfgSel.replaceChildren === "function") {
@@ -2204,6 +2257,7 @@ function setModelPreference(modelName, { userInitiated = false, parseCompound = 
       }
     }
   }
+  if (isHkuTextProvider(prov)) cleaned = HKU_TEXT_MODELS[prov];
   const allowed = getModelsForProvider(prov);
   const isAllowed = allowed.includes(cleaned);
   const acceptCustom =
@@ -2228,11 +2282,11 @@ function setModelPreference(modelName, { userInitiated = false, parseCompound = 
 function setProviderPreference(value, { userInitiated = false } = {}) {
   const select = document.getElementById("cfg-llm-provider");
   const provider = (value || "").trim().toLowerCase();
-  const supported =
-    select && select.options
-      ? Array.from(select.options, (option) => option.value)
-      : Object.keys(DEFAULT_PROVIDER_MODELS);
-  state.llmProvider = supported.includes(provider) ? provider : "deepseek";
+  // The settings select originally contained only seven built-in vendors. It cannot
+  // decide whether an advertised provider is supported by the model picker.
+  const supported = getSupportedProviderList();
+  if (userInitiated && !supported.includes(provider)) return false;
+  state.llmProvider = supported.includes(provider) || isHkuTextProvider(provider) ? provider : "deepseek";
   state.byoKey = (state.byoKeys && state.byoKeys[state.llmProvider]) || "";
   if (select) select.value = state.llmProvider;
   if (userInitiated) {
@@ -2326,6 +2380,7 @@ function openSettingsModal(focusToken = false) {
     cfgCustomMdl.value = state.llmModel && !presetList.includes(state.llmModel) ? state.llmModel : "";
   }
   if (cfgByo) cfgByo.value = (state.byoKeys && state.byoKeys[state.llmProvider]) || state.byoKey || "";
+  syncGatewayKeyFields(state.llmProvider);
   const dlgSettings = document.getElementById("modal-settings");
   if (dlgSettings && typeof dlgSettings.showModal === "function") {
     dlgSettings.showModal();
@@ -2488,7 +2543,15 @@ function buildHeaders(
       (creds.byoKeys && creds.byoKeys[prov]) ||
       (targetOrigin === normalizeOrigin(state.apiBase) && prov === state.llmProvider ? state.byoKey : "");
     if (method === "POST" && /^\/v1\/projects\/[^/]+\/agent-chat(?:\/stream)?$/.test(path)) {
-      if (keyForProv) {
+      if (isHkuTextProvider(prov)) {
+        if (targetOrigin !== normalizeOrigin(state.apiBase) || !state.callerTokenAuthenticated ||
+            serverProviderConfigured(prov) !== true || !state.supportedModels[prov]?.includes(HKU_TEXT_MODELS[prov]) ||
+            keyForProv) {
+          const err = new Error("港大只读对话需要当前网关已认证且服务已启用。请勿在浏览器填写港大密钥，本次未发送。");
+          err.code = "HKU_TEXT_UNAVAILABLE";
+          throw err;
+        }
+      } else if (keyForProv) {
         h["X-MRNAX-LLM-Key"] = keyForProv;
         h["X-MRNAX-LLM-Provider"] = prov;
       } else if (targetOrigin === normalizeOrigin(state.apiBase) && serverProviderConfigured(prov) === false) {
@@ -5847,7 +5910,7 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
       compliance_track: effProf,
       modality: effModality,
     };
-    if (meta.readOnlyExplanation) bodyObj.read_only = true;
+    if (meta.readOnlyExplanation || isHkuTextProvider(reqProvider)) bodyObj.read_only = true;
     if (effScaffold) bodyObj.scaffold_id = effScaffold;
     if (shouldAttachSeq && prot) {
       bodyObj.protein_sequence = prot;
@@ -6004,7 +6067,7 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
       model: reqModel,
       client_request_id: clientRequestId,
     };
-    if (meta.readOnlyExplanation) bodyObj.read_only = true;
+    if (meta.readOnlyExplanation || isHkuTextProvider(reqProvider)) bodyObj.read_only = true;
     if (profSel) bodyObj.compliance_track = profSel;
     if (modSel) bodyObj.modality = modSel;
     if (scafSel) bodyObj.scaffold_id = scafSel;
@@ -8268,6 +8331,11 @@ function saveSettingsFromModal() {
     return false;
   }
   const chosenModel = customModelRaw || (document.getElementById("cfg-llm-model")?.value || "").trim();
+  if (isHkuTextProvider(chosenProvider) && (chosenModel !== HKU_TEXT_MODELS[chosenProvider] ||
+      document.getElementById("cfg-byo-key")?.value?.trim())) {
+    setSettingsModalError("港大只读对话使用固定模型与网关凭据，不接受自定义模型或浏览器密钥。");
+    return false;
+  }
   if (chosenModel && !isValidCustomModelId(chosenModel)) {
     setSettingsModalError("所选模型 ID 不合法，请重新选择或清空自定义输入。");
     return false;
@@ -8538,7 +8606,7 @@ function wireEvents() {
     }
     const prov = (e.target.value || "deepseek").trim().toLowerCase();
     state.modalDraftProvider = prov;
-    const models = state.supportedModels[prov] || SUPPORTED_PROVIDER_MODELS[prov] || [DEFAULT_PROVIDER_MODELS[prov]];
+    const models = getModelsForProvider(prov);
     const cfgModel = document.getElementById("cfg-llm-model");
     if (cfgModel && typeof cfgModel.replaceChildren === "function" && typeof document.createElement === "function") {
       cfgModel.replaceChildren();
@@ -8556,6 +8624,7 @@ function wireEvents() {
     if (cfgByo) {
       cfgByo.value = (state.modalDraftByoKeys && state.modalDraftByoKeys[prov]) || "";
     }
+    syncGatewayKeyFields(prov);
   });
 
   // v3.0 Canvas Tabs, Searchable Model Picker, Custom Model ID, Metrics Ask & Candidate Ask
@@ -8613,7 +8682,10 @@ function wireEvents() {
       errEl.hidden = true;
       errEl.textContent = "";
     }
-    setProviderPreference(prov, { userInitiated: true });
+    if (setProviderPreference(prov, { userInitiated: true }) === false) {
+      renderModelPickerPopover();
+      return;
+    }
     setModelPreference(mdl, { userInitiated: true, parseCompound: false });
     toggleModelPickerPopover(false);
   });

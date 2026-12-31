@@ -1494,7 +1494,7 @@
         </label>
         <div class="field-row-2">
           <label class="field-lbl">
-            <span>BYO-LLM Provider（支持 7 家模型服务）</span>
+            <span>模型服务商（按当前网关显示）</span>
             <select id="cfg-llm-provider" class="ctrl-select">
               <option value="openai">openai</option>
               <option value="gemini">gemini</option>
@@ -1529,6 +1529,7 @@
           <span>临时 BYO API Key（可选，不走服务器密钥时使用；Gemini / Anthropic 等需在此填入；仅存当前标签页内存）</span>
           <input type="password" id="cfg-byo-key" class="ctrl-input mono" autocomplete="off" />
         </label>
+        <p class="dlg-hint" id="cfg-hku-hint" hidden>港大通道仅处理当前一条文本，不带历史、附件或工具。请勿把港大密钥填入浏览器。</p>
         <p class="dlg-hint mono" id="cfg-provider-status-hint">
           提示：OpenAI / DeepSeek / Kimi / Qwen 由受托网关托管或用个人 Key；Gemini (AIza...) 与 Anthropic (sk-ant-...) 可随时在此填写 BYO Key 解锁；可用 <code>#token=...</code> URL 片段导入凭证。
         </p>
@@ -1608,7 +1609,7 @@
       </div>
     </dialog>
 
-    <script src="./app.js?v=26db12a9bfae"></script>
+    <script src="./app.js?v=e857307fe5d3"></script>
 
     <dialog id="result-reading-dialog" aria-labelledby="result-reading-title">
       <div class="result-reading-shell">
