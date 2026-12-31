@@ -655,6 +655,7 @@ const state = {
   modelPickerQuery: "",
   configGeneration: 0,
   statusRequestSeq: 0,
+  catalogRequestSeq: 0,
   connectorRequestSeq: 0,
   sessionEpoch: 1,
   proposalDraftRevision: 0,
@@ -1449,9 +1450,12 @@ function renderModelPickerPopover() {
     });
     if (!filtered.length) continue;
 
-    const isServer = serverReady.has(p) || Boolean(cat?.server_configured);
+    const isServer = Array.isArray(state.systemStatus?.server_llm_providers_ready)
+      ? serverReady.has(p) : cat?.server_configured === true;
     const hasByo = Boolean(state.byoKeys && state.byoKeys[p]);
-    const statusText = hasByo ? "BYO 已配置" : isServer ? "网关就绪" : "需 BYO Key";
+    const statusText = hasByo ? "BYO 已配置"
+      : !isServer ? "需 BYO Key"
+      : state.callerTokenAuthenticated ? "网关已认证" : "网关已配置 · 待认证";
     htmlParts.push(
       `<div class="mp-group-hdr"><span>${escapeHtml(PROVIDER_DISPLAY_NAMES[p] || p)}</span><span class="mono">${escapeHtml(statusText)} · ${filtered.length}</span></div>`
     );
@@ -1497,15 +1501,28 @@ function toggleModelPickerPopover(forceOpen = null) {
 
 async function loadLiveModelCatalog(refresh = false) {
   const reqGen = state.configGeneration;
+  const statusSeq = state.statusRequestSeq;
+  const catalogSeq = ++state.catalogRequestSeq;
   const apiBaseSnap = normalizeOrigin(state.apiBase);
   if (!isTrustedApiOrigin(apiBaseSnap)) return null;
   try {
     const path = refresh ? "/v1/models?refresh=1" : "/v1/models";
     const cat = await apiFetch(path, { explicitApiBase: apiBaseSnap, includeAuth: true });
-    if (reqGen !== state.configGeneration || apiBaseSnap !== normalizeOrigin(state.apiBase)) {
+    if (reqGen !== state.configGeneration || apiBaseSnap !== normalizeOrigin(state.apiBase) ||
+        statusSeq !== state.statusRequestSeq || catalogSeq !== state.catalogRequestSeq ||
+        state.startupApiRejected) {
       return null;
     }
-    if (cat && typeof cat === "object" && cat.providers && typeof cat.providers === "object") {
+    if (cat && typeof cat === "object" && cat.providers &&
+        typeof cat.providers === "object" && !Array.isArray(cat.providers)) {
+      // Catalog access is never proof of model access. A fresh explicit denial invalidates an older badge.
+      if (cat.caller_token_authenticated === false && state.callerTokenAuthenticated) {
+        state.callerTokenAuthenticated = false;
+        if (state.systemStatus) state.systemStatus = { ...state.systemStatus, caller_token_authenticated: false };
+        updateAgentAuthPill(null);
+        syncModelTriggerButton();
+        if (state.modelPickerOpen) renderModelPickerPopover();
+      }
       state.liveModelCatalog = cat;
       const mergedSupported = { ...state.supportedModels };
       const mergedDefaults = { ...state.defaultModels };
@@ -1916,6 +1933,25 @@ function parseSseFramesFromText(chunkText, bufferState, onEvent) {
   }
 }
 
+// A 401 on the active agent route invalidates its authentication claim, not gateway liveness.
+// Capture the request context so a late denial cannot erase a newer check or credential change.
+function agentAuthObserver(path, origin, includeAuth) {
+  const generation = state.configGeneration;
+  const sequence = state.statusRequestSeq;
+  return status => {
+    if (status !== 401 || !includeAuth || !/^\/v1\/projects\/[^/]+\/agent-chat(?:\/stream)?$/.test(path) ||
+        generation !== state.configGeneration || sequence !== state.statusRequestSeq ||
+        origin !== normalizeOrigin(state.apiBase) || state.startupApiRejected) return;
+    state.statusRequestSeq += 1;
+    state.catalogRequestSeq += 1;
+    if (state.systemStatus) state.systemStatus = { ...state.systemStatus, caller_token_authenticated: false };
+    state.liveModelCatalog = null;
+    updateAgentAuthPill({ caller_token_authenticated: false });
+    syncModelTriggerButton();
+    if (state.modelPickerOpen) renderModelPickerPopover();
+  };
+}
+
 async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
   const {
     explicitProjectKey,
@@ -1936,6 +1972,7 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
     throw err;
   }
   const streamPath = jsonPath.endsWith("/agent-chat") ? `${jsonPath}/stream` : jsonPath;
+  const observeAuth = agentAuthObserver(streamPath, targetBase, includeAuth);
   const reqHeaders = {
     ...buildHeaders(streamPath, fetchOpts.method || "POST", explicitProjectKey, includeAuth, explicitProvider, targetBase),
     ...(options.headers || {}),
@@ -1960,6 +1997,7 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
 
   const contentType = String(resp.headers?.get?.("content-type") || "").toLowerCase();
   if (!resp.ok) {
+    observeAuth(resp.status);
     const errText = await resp.text();
     let data = null;
     try {
@@ -2007,6 +2045,7 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
       const err = new Error(payload?.detail || `HTTP ${payload?.status || 502}`);
       err.status = Number(payload?.status) || 502;
       err.detail = payload?.detail;
+      observeAuth(err.status);
       streamErr = err;
     } else if (typeof onSseEvent === "function") {
       onSseEvent({ ...(payload || {}), type: payload?.type || evName });
@@ -2211,15 +2250,23 @@ function updateAgentAuthPill(statusPayload) {
   const pill = document.getElementById("pill-agent-auth");
   if (!pill) return;
   const activeModelName = state.llmModel || DEFAULT_PROVIDER_MODELS[state.llmProvider] || "deepseek-flash";
-  if (state.callerTokenAuthenticated) {
-    pill.className = "auth-pill mono ok";
-    pill.textContent = `Agent: ${activeModelName} ✓`;
-  } else if (state.byoKey) {
+  const providers = state.systemStatus?.server_llm_providers_ready;
+  const configured = Array.isArray(providers) && providers.includes(state.llmProvider);
+  pill.className = "auth-pill mono muted";
+  if (state.byoKey) {
     pill.className = "auth-pill mono ok";
     pill.textContent = `Agent: BYO ${activeModelName} ✓`;
+    pill.title = "已配置自带密钥，未验证模型推理";
+  } else if (state.callerTokenAuthenticated && configured) {
+    pill.className = "auth-pill mono ok";
+    pill.textContent = `Agent: ${activeModelName} ✓`;
+    pill.title = "网关已认证，服务商已配置。模型推理需另行验证";
+  } else if (state.callerTokenAuthenticated) {
+    pill.textContent = Array.isArray(providers) ? "Agent: 服务商未配置" : "Agent: 配置待确认";
+    pill.title = "网关已认证，尚未确认当前服务商可用";
   } else {
-    pill.className = "auth-pill mono muted";
     pill.textContent = "Agent: 配置密钥";
+    pill.title = state.gatewayOnline ? "当前请求未通过网关认证" : "尚未确认网关状态";
   }
 }
 
@@ -2481,6 +2528,7 @@ async function apiFetch(path, options = {}) {
     err.status = 0;
     throw err;
   }
+  const observeAuth = agentAuthObserver(path, targetBase, includeAuth);
   const resp = await fetch(`${targetBase}${path}`, {
     redirect: "error",
     ...fetchOpts,
@@ -2489,6 +2537,7 @@ async function apiFetch(path, options = {}) {
       ...(options.headers || {}),
     },
   });
+  if (!resp.ok) observeAuth(resp.status);
   const text = await resp.text();
   let data = null;
   let jsonParseFailed = false;
@@ -2502,6 +2551,13 @@ async function apiFetch(path, options = {}) {
     const err = new Error(formatHttpErrorDetail(data, resp.status));
     err.status = resp.status;
     err.detail = data && data.detail;
+    throw err;
+  }
+  const statusType = path === "/v1/system/status" ? resp.headers?.get?.("Content-Type") : null;
+  if (path === "/v1/system/status" && (resp.status !== 200 ||
+      (statusType && !/^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i.test(statusType)))) {
+    const err = new Error("Unexpected gateway status response");
+    err.status = resp.status;
     throw err;
   }
   if (jsonParseFailed) {
@@ -4885,13 +4941,55 @@ function applyTurnResult(res, userText, sequence, expectedRequestId = "") {
   return true;
 }
 
+function isOnlineGatewayStatus(st) {
+  if (!st || typeof st !== "object" || Array.isArray(st)) return false;
+  if (typeof st.hostname !== "string" || !st.hostname.trim()) return false;
+  // Older gateways sent hostname and profile without an explicit status.
+  if (st.status === undefined) {
+    if (typeof st.default_profile !== "string" || !st.default_profile.trim()) return false;
+  } else if (st.status !== "online") return false;
+  if (st.uptime_seconds !== undefined &&
+      (!Number.isFinite(st.uptime_seconds) || st.uptime_seconds < 0)) return false;
+  if (st.gateway_token_required_for_server_llm !== undefined &&
+      typeof st.gateway_token_required_for_server_llm !== "boolean") return false;
+  const providers = st.server_llm_providers_ready;
+  if (providers !== undefined &&
+      (!Array.isArray(providers) || providers.some(p => typeof p !== "string"))) return false;
+  return st.caller_token_authenticated === undefined ||
+    typeof st.caller_token_authenticated === "boolean";
+}
+
+function resetGatewayCatalog() {
+  state.catalogRequestSeq += 1;
+  state.liveModelCatalog = null;
+  state.defaultModels = { ...DEFAULT_PROVIDER_MODELS };
+  state.supportedModels = Object.fromEntries(
+    Object.entries(SUPPORTED_PROVIDER_MODELS).map(([k, v]) => [k, [...v]])
+  );
+}
+
+function invalidateGatewayStatus(message, pending = false) {
+  state.gatewayOnline = false;
+  state.systemStatus = null;
+  state.callerTokenAuthenticated = false;
+  resetGatewayCatalog();
+  syncModelOptions(state.llmProvider, { skipOpenModal: true });
+  updateAgentAuthPill(null);
+  if (state.modelPickerOpen) renderModelPickerPopover();
+  const dot = document.getElementById("dot-gateway");
+  const txt = document.getElementById("txt-gateway");
+  if (dot) dot.className = pending ? "dot" : "dot err";
+  if (txt) txt.textContent = message;
+  const engine = document.getElementById("pill-engine");
+  if (engine) engine.textContent = "Engine: 待确认";
+  renderComputeTierCards(null);
+}
+
 async function refreshSystemStatus() {
   const dot = document.getElementById("dot-gateway");
   const txt = document.getElementById("txt-gateway");
   if (state.startupApiRejected) {
-    state.gatewayOnline = false;
-    if (dot) dot.className = "dot err";
-    if (txt) txt.textContent = "不可信网关参数已拦截";
+    invalidateGatewayStatus("不可信网关参数已拦截");
     return;
   }
   const reqGen = state.configGeneration;
@@ -4917,8 +5015,15 @@ async function refreshSystemStatus() {
     ) {
       return;
     }
-    state.gatewayOnline = Boolean(st && st.hostname);
+    if (!isOnlineGatewayStatus(st)) {
+      invalidateGatewayStatus("网关状态异常，请检查响应内容");
+      return;
+    }
+    // A status response starts a new catalog. Discard older entries even if the next fetch fails.
+    resetGatewayCatalog();
+    state.gatewayOnline = true;
     state.systemStatus = st;
+    state.callerTokenAuthenticated = st.caller_token_authenticated === true;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     const ms = Math.round(now - t0);
     if (dot) dot.className = "dot ok";
@@ -4984,6 +5089,7 @@ async function refreshSystemStatus() {
     }
     syncModelOptions(state.llmProvider, { skipOpenModal: true });
     updateAgentAuthPill(st);
+    if (state.modelPickerOpen) renderModelPickerPopover();
     if (st.caller_token_authenticated && !state.userChoseExecMode && state.activeVersion === 0) {
       setExecMode("llm_agent");
     }
@@ -4991,7 +5097,13 @@ async function refreshSystemStatus() {
       void loadLiveModelCatalog(false);
     }
 
-    const presets = await apiFetch("/v1/presets", { includeAuth: false, explicitApiBase: reqOrigin });
+    // An optional preset failure is independent of the status and authentication checks.
+    let presets;
+    try {
+      presets = await apiFetch("/v1/presets", { includeAuth: false, explicitApiBase: reqOrigin });
+    } catch {
+      presets = null;
+    }
     if (
       reqGen !== state.configGeneration ||
       reqSeq !== state.statusRequestSeq ||
@@ -5000,7 +5112,11 @@ async function refreshSystemStatus() {
     ) {
       return;
     }
-    if (presets && presets.egfp_reporter && presets.egfp_reporter.protein_sequence) {
+    if (!presets || typeof presets !== "object" || Array.isArray(presets)) {
+      if (txt) txt.textContent += " · 预设暂不可用";
+      return;
+    }
+    if (presets.egfp_reporter && presets.egfp_reporter.protein_sequence) {
       state.presets = presets;
       const inputProt = document.getElementById("input-protein");
       if (inputProt && !inputProt.value.trim()) {
@@ -5022,11 +5138,7 @@ async function refreshSystemStatus() {
     ) {
       return;
     }
-    state.gatewayOnline = false;
-    state.systemStatus = null;
-    if (dot) dot.className = "dot err";
-    if (txt) txt.textContent = `离线 (${err.message})`;
-    renderComputeTierCards(null);
+    invalidateGatewayStatus(err.status ? `网关状态检查失败 (HTTP ${err.status})` : "网关状态检查失败");
   }
 }
 
@@ -7864,7 +7976,7 @@ async function runAutomatedBrowserSelfTest() {
       name: "1. 7×24 控制面健康与热力学/洁净内核就绪核验",
       fn: async () => {
         const s = await apiFetch("/v1/system/status", { includeAuth: false });
-        if (!s.hostname) throw new Error("网关响应不完整");
+        if (!isOnlineGatewayStatus(s)) throw new Error("网关状态无效");
         return `${s.hostname} · profile=${s.default_profile}`;
       },
     },
@@ -8224,17 +8336,10 @@ function saveSettingsFromModal() {
     (state.accessToken !== prevAccessToken || JSON.stringify(state.byoKeys || {}) !== prevByoJson);
 
   if (originChanged || credsChangedSameOrigin) {
-    state.liveModelCatalog = null;
-    state.defaultModels = { ...DEFAULT_PROVIDER_MODELS };
-    state.supportedModels = Object.fromEntries(
-      Object.entries(SUPPORTED_PROVIDER_MODELS).map(([k, v]) => [k, [...v]])
-    );
-    syncModelOptions(state.llmProvider);
-    if (state.modelPickerOpen) renderModelPickerPopover();
+    invalidateGatewayStatus("正在核对网关…", true);
   }
 
   if (originChanged) {
-    state.systemStatus = null;
     state.rulesRequestSeq = (state.rulesRequestSeq || 0) + 1;
     state.rulesCache = null;
     state.dataHubCache = null;
@@ -8354,13 +8459,7 @@ function wireEvents() {
         state.configGeneration += 1;
         state.accessToken = tok;
         syncCurrentOriginCredentialsToMap(state.apiBase);
-        state.liveModelCatalog = null;
-        state.defaultModels = { ...DEFAULT_PROVIDER_MODELS };
-        state.supportedModels = Object.fromEntries(
-          Object.entries(SUPPORTED_PROVIDER_MODELS).map(([k, v]) => [k, [...v]])
-        );
-        syncModelOptions(state.llmProvider);
-        if (state.modelPickerOpen) renderModelPickerPopover();
+        invalidateGatewayStatus("正在核对网关…", true);
         const cfgToken = document.getElementById("cfg-access-token");
         if (cfgToken) cfgToken.value = tok;
         setExecMode("llm_agent");
