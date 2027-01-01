@@ -618,6 +618,205 @@ function mintClientRequestId() {
   return "req_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+const SESSION_PROJECT_STORE_KEY = "mrnax_session_project";
+const SESSION_PENDING_AGENT_STORE_KEY = "mrnax_pending_agent_job";
+const SESSION_CHAT_STORE_KEY = "mrnax_session_chat";
+
+function agentPollIntervalMs() {
+  const raw = Number(globalThis.__MRNAX_AGENT_POLL_MS);
+  return Number.isFinite(raw) && raw >= 0 ? raw : 1500;
+}
+
+function agentPollMaxAttempts() {
+  const raw = Number(globalThis.__MRNAX_AGENT_POLL_MAX);
+  return Number.isFinite(raw) && raw > 0 ? raw : 40;
+}
+
+function readJsonStore(key) {
+  const raw = safeStorageGet("session", key);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+function writeJsonStore(key, value) {
+  try {
+    safeStorageSet("session", key, JSON.stringify(value));
+  } catch {
+    // ignore quota / private-mode failures
+  }
+}
+
+function persistSessionProject() {
+  writeJsonStore(SESSION_PROJECT_STORE_KEY, {
+    projectId: state.projectId,
+    projectKey: state.projectKey,
+    apiBase: normalizeOrigin(state.apiBase),
+  });
+}
+
+function persistPendingAgentJob(job) {
+  if (!job) {
+    safeStorageRemove("session", SESSION_PENDING_AGENT_STORE_KEY);
+    return;
+  }
+  writeJsonStore(SESSION_PENDING_AGENT_STORE_KEY, job);
+}
+
+function readPendingAgentJob() {
+  const job = readJsonStore(SESSION_PENDING_AGENT_STORE_KEY);
+  return job && typeof job === "object" ? job : null;
+}
+
+function persistSessionChat() {
+  const box = document.getElementById("chat-stream");
+  if (!box || typeof box.querySelectorAll !== "function") return;
+  const cards = Array.from(box.querySelectorAll(".turn-card")).map((card) => ({
+    kind: ["user", "agent", "warn", "err", "pending"].find((k) => card.classList?.contains(k)) || "agent",
+    html: card.innerHTML,
+    reqId: card.dataset?.reqId || "",
+  }));
+  writeJsonStore(SESSION_CHAT_STORE_KEY, {
+    projectId: state.projectId,
+    cards,
+    logCount: state.logCount,
+  });
+}
+
+function restoreSessionChat() {
+  const saved = readJsonStore(SESSION_CHAT_STORE_KEY);
+  const box = document.getElementById("chat-stream");
+  if (!saved || saved.projectId !== state.projectId || !Array.isArray(saved.cards) || !box) return false;
+  if (typeof document.createElement !== "function") return false;
+  box.replaceChildren();
+  for (const item of saved.cards) {
+    if (!item || typeof item.html !== "string") continue;
+    const card = document.createElement("div");
+    const kind = ["user", "agent", "warn", "err", "pending"].includes(item.kind) ? item.kind : "agent";
+    card.className = `turn-card ${kind}`;
+    if (item.reqId && card.dataset) card.dataset.reqId = String(item.reqId);
+    card.innerHTML = item.html;
+    box.appendChild(card);
+  }
+  state.logCount = Number(saved.logCount) || saved.cards.length;
+  const cntEl = document.getElementById("txt-log-count");
+  if (cntEl) cntEl.textContent = String(state.logCount);
+  if (saved.cards.length) setStudioState("active");
+  return saved.cards.length > 0;
+}
+
+function restoreSessionProject() {
+  const saved = readJsonStore(SESSION_PROJECT_STORE_KEY);
+  if (!saved || typeof saved.projectId !== "string" || typeof saved.projectKey !== "string") return false;
+  if (!/^proj_[a-z0-9]+$/i.test(saved.projectId) || !/^pk_[a-z0-9]+$/i.test(saved.projectKey)) return false;
+  if (saved.apiBase && saved.apiBase !== normalizeOrigin(state.apiBase)) return false;
+  state.projectId = saved.projectId;
+  state.projectKey = saved.projectKey;
+  const txtProj = document.getElementById("txt-project-id");
+  if (txtProj) txtProj.textContent = state.projectId;
+  return true;
+}
+
+function currentStructuredProtein() {
+  const protEl = document.getElementById("input-protein");
+  const protein = String((protEl && protEl.value) || "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, "");
+  const extra = getExtraProteinChains();
+  const accession =
+    state.proteinAccession ||
+    (protein === FALLBACK_EGFP && !extra.length ? "GenBank:U55762.1" : null);
+  return { protein, extra, accession };
+}
+
+function attachStructuredProteinFields(bodyObj) {
+  if (!bodyObj || typeof bodyObj !== "object") return bodyObj;
+  const { protein, extra, accession } = currentStructuredProtein();
+  if (!protein) return bodyObj;
+  bodyObj.protein_sequence = protein;
+  if (extra.length) bodyObj.additional_protein_sequences = extra;
+  if (accession) bodyObj.accession_or_source = accession;
+  return bodyObj;
+}
+
+function agentIdempotencyHeaders(clientRequestId) {
+  return clientRequestId ? { "X-MRNAX-Idempotency-Key": clientRequestId } : {};
+}
+
+function isAcceptedAgentJob(payload) {
+  return Boolean(
+    payload &&
+      typeof payload === "object" &&
+      (payload.job_id || payload.jobId) &&
+      (payload.status === "accepted" ||
+        payload.status === "queued" ||
+        payload.status === "running" ||
+        payload.accepted === true ||
+        !payload.assistant_reply)
+  );
+}
+
+function agentJobIdOf(payload) {
+  if (!payload || typeof payload !== "object") return "";
+  return String(payload.job_id || payload.jobId || "").trim();
+}
+
+function sleepMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function projectStateLooksComplete(projectState, pending) {
+  if (!projectState || typeof projectState !== "object") return null;
+  const history = Array.isArray(projectState.chat_history) ? projectState.chat_history : [];
+  const reqId = pending && pending.clientRequestId;
+  if (reqId) {
+    const matched = [...history].reverse().find((item) => {
+      if (!item || typeof item !== "object") return false;
+      return item.client_request_id === reqId || item.request_id === reqId || item.job_id === pending.jobId;
+    });
+    if (matched && (matched.assistant_reply || matched.role === "assistant" || matched.content)) {
+      return {
+        assistant_reply: matched.assistant_reply || matched.content || "",
+        tool_calls: matched.tool_calls || [],
+        intent: matched.intent || (Array.isArray(projectState.intents) ? projectState.intents.at(-1) : null),
+        report: projectState.latest_report || matched.report || null,
+        candidates: projectState.candidates || [],
+        provider: matched.provider,
+        model: matched.model,
+      };
+    }
+  }
+  const lastAssistant = [...history].reverse().find((item) => item && (item.role === "assistant" || item.assistant_reply));
+  if (lastAssistant && pending && pending.historyLen != null && history.length > pending.historyLen) {
+    return {
+      assistant_reply: lastAssistant.assistant_reply || lastAssistant.content || "",
+      tool_calls: lastAssistant.tool_calls || [],
+      intent: Array.isArray(projectState.intents) ? projectState.intents.at(-1) : null,
+      report: projectState.latest_report || null,
+      candidates: projectState.candidates || [],
+    };
+  }
+  if (
+    pending &&
+    pending.intentCount != null &&
+    Number(projectState.intent_count) > Number(pending.intentCount) &&
+    Array.isArray(projectState.intents) &&
+    projectState.intents.length
+  ) {
+    return {
+      intent: projectState.intents[projectState.intents.length - 1],
+      report: projectState.latest_report || null,
+      candidates: projectState.candidates || [],
+      assistant_reply: "",
+    };
+  }
+  return null;
+}
+
 function isLocalHostPage() {
   const h = window.location.hostname;
   return h === "localhost" || h === "127.0.0.1" || h === "";
@@ -1492,6 +1691,56 @@ function renderModelPickerPopover() {
   }
 }
 
+function clearModelPickerPopoverPosition(pop) {
+  if (!pop || !pop.style) return;
+  pop.style.position = "";
+  pop.style.insetInlineStart = "";
+  pop.style.insetInlineEnd = "";
+  pop.style.insetBlockStart = "";
+  pop.style.insetBlockEnd = "";
+  pop.style.left = "";
+  pop.style.right = "";
+  pop.style.top = "";
+  pop.style.bottom = "";
+  pop.style.width = "";
+  pop.style.maxWidth = "";
+}
+
+function positionModelPickerPopover() {
+  const pop = document.getElementById("model-picker-popover");
+  const wrap = document.getElementById("model-picker-wrap");
+  if (!pop || pop.hidden || !wrap || typeof pop.getBoundingClientRect !== "function") return;
+  const margin = 10;
+  const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+  if (!vw || !vh) return;
+  const wrapRect = wrap.getBoundingClientRect();
+  const maxWidth = Math.max(160, vw - margin * 2);
+  pop.style.position = "fixed";
+  pop.style.insetInlineStart = "auto";
+  pop.style.insetInlineEnd = "auto";
+  pop.style.insetBlockStart = "auto";
+  pop.style.insetBlockEnd = "auto";
+  pop.style.maxWidth = `${maxWidth}px`;
+  pop.style.width = `${Math.min(460, maxWidth)}px`;
+  const popRect = pop.getBoundingClientRect();
+  const width = Math.min(popRect.width || 460, maxWidth);
+  let left = wrapRect.right - width;
+  if (left < margin) left = margin;
+  if (left + width > vw - margin) left = Math.max(margin, vw - margin - width);
+  const studioActive = state.studioState === "active" ||
+    document.getElementById("view-studio")?.dataset?.studioState === "active";
+  let top = studioActive ? wrapRect.top - (popRect.height || 0) - 6 : wrapRect.bottom + 6;
+  if (top + (popRect.height || 0) > vh - margin) {
+    top = Math.max(margin, wrapRect.top - (popRect.height || 0) - 6);
+  }
+  if (top < margin) top = margin;
+  pop.style.left = `${Math.round(left)}px`;
+  pop.style.top = `${Math.round(top)}px`;
+  pop.style.right = "auto";
+  pop.style.bottom = "auto";
+}
+
 function toggleModelPickerPopover(forceOpen = null) {
   const pop = document.getElementById("model-picker-popover");
   const btn = document.getElementById("btn-model-picker");
@@ -1504,8 +1753,11 @@ function toggleModelPickerPopover(forceOpen = null) {
   }
   if (next) {
     renderModelPickerPopover();
+    positionModelPickerPopover();
     const searchEl = document.getElementById("model-picker-search");
     if (searchEl && typeof searchEl.focus === "function") searchEl.focus();
+  } else {
+    clearModelPickerPopoverPosition(pop);
   }
 }
 
@@ -1950,7 +2202,7 @@ function agentAuthObserver(path, origin, includeAuth) {
   const generation = state.configGeneration;
   const sequence = state.statusRequestSeq;
   return status => {
-    if (status !== 401 || !includeAuth || !/^\/v1\/projects\/[^/]+\/agent-chat(?:\/stream)?$/.test(path) ||
+    if (status !== 401 || !includeAuth || !/^\/v1\/projects\/[^/]+\/(?:agent-chat(?:\/stream)?|agent-jobs\/[^/]+(?:\/(?:stream|events))?)$/.test(path) ||
         generation !== state.configGeneration || sequence !== state.statusRequestSeq ||
         origin !== normalizeOrigin(state.apiBase) || state.startupApiRejected) return;
     state.statusRequestSeq += 1;
@@ -1961,6 +2213,160 @@ function agentAuthObserver(path, origin, includeAuth) {
     syncModelTriggerButton();
     if (state.modelPickerOpen) renderModelPickerPopover();
   };
+}
+
+function disconnectRecoveryError(cause) {
+  const err = new Error("连接中断，未自动重发本次 Agent 请求。正在等待已提交任务的结果；请勿重复发送以免重复计费。");
+  err.status = 0;
+  err.code = "AGENT_DISCONNECTED";
+  err.cause = cause;
+  err.recoverable = true;
+  return err;
+}
+
+async function fetchProjectStateSnapshot(options = {}) {
+  const projectId = options.projectId || state.projectId;
+  try {
+    return await apiFetch(`/v1/projects/${projectId}/state`, {
+      method: "GET",
+      explicitProjectKey: options.explicitProjectKey || state.projectKey,
+      explicitApiBase: options.explicitApiBase || null,
+      includeAuth: true,
+    });
+  } catch (err) {
+    if (err && (err.status === 404 || err.status === 401 || err.status === 403)) return null;
+    throw err;
+  }
+}
+
+async function pollAgentJobResult(jobId, options = {}, onSseEvent = null) {
+  const projectId = options.projectId || state.projectId;
+  const jobPath = `/v1/projects/${projectId}/agent-jobs/${encodeURIComponent(jobId)}`;
+  const streamPath = `${jobPath}/stream`;
+  try {
+    const streamed = await streamExistingAgentJob(streamPath, options, onSseEvent);
+    if (streamed) return streamed;
+  } catch (err) {
+    if (err && Number(err.status) >= 400 && err.status !== 404 && err.status !== 405) throw err;
+  }
+  const pending = readPendingAgentJob() || {};
+  for (let attempt = 0; attempt < agentPollMaxAttempts(); attempt += 1) {
+    try {
+      const job = await apiFetch(jobPath, {
+        method: "GET",
+        explicitProjectKey: options.explicitProjectKey || state.projectKey,
+        explicitProvider: options.explicitProvider || null,
+        explicitApiBase: options.explicitApiBase || null,
+        includeAuth: true,
+      });
+      if (job && (job.result || job.assistant_reply || job.intent || job.status === "succeeded" || job.status === "completed")) {
+        return job.result && typeof job.result === "object" ? job.result : job;
+      }
+      if (job && (job.status === "failed" || job.status === "cancelled" || job.status === "error")) {
+        const err = new Error(job.detail || job.error || "Agent 任务失败");
+        err.status = Number(job.http_status) || 502;
+        err.detail = job.detail || job.error;
+        throw err;
+      }
+    } catch (err) {
+      if (err && err.status !== 404 && err.status !== 405) throw err;
+    }
+    const recovered = projectStateLooksComplete(await fetchProjectStateSnapshot(options), {
+      ...pending,
+      jobId,
+      clientRequestId: pending.clientRequestId || options.clientRequestId,
+    });
+    if (recovered) return recovered;
+    await sleepMs(agentPollIntervalMs());
+  }
+  throw disconnectRecoveryError();
+}
+
+async function streamExistingAgentJob(streamPath, options = {}, onSseEvent = null) {
+  const targetBase = normalizeOrigin(options.explicitApiBase || state.apiBase);
+  const reqHeaders = {
+    ...buildHeaders(streamPath, "GET", options.explicitProjectKey, true, options.explicitProvider || null, targetBase),
+    Accept: "text/event-stream",
+    "Cache-Control": "no-cache",
+  };
+  let resp;
+  try {
+    resp = await fetch(`${targetBase}${streamPath}`, { method: "GET", redirect: "error", headers: reqHeaders });
+  } catch {
+    return null;
+  }
+  if (!resp.ok || !String(resp.headers?.get?.("content-type") || "").includes("text/event-stream") || !resp.body) {
+    return null;
+  }
+  return readAgentSseBody(resp, onSseEvent, agentAuthObserver(streamPath, targetBase, true));
+}
+
+async function readAgentSseBody(resp, onSseEvent, observeAuth) {
+  const reader = resp.body.getReader();
+  const decoder = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8") : null;
+  const bufState = { buf: "" };
+  let finalResult = null;
+  let streamErr = null;
+  const dispatchFrame = (evName, payload) => {
+    if (evName === "result" || evName === "completed") {
+      finalResult = payload?.result && typeof payload.result === "object" ? payload.result : payload;
+    } else if (evName === "accepted" || evName === "job") {
+      if (payload && typeof payload === "object") {
+        const pending = readPendingAgentJob() || {};
+        persistPendingAgentJob({ ...pending, jobId: agentJobIdOf(payload) || pending.jobId, status: payload.status || "accepted" });
+      }
+    } else if (evName === "error") {
+      const err = new Error(payload?.detail || `HTTP ${payload?.status || 502}`);
+      err.status = Number(payload?.status) || 502;
+      err.detail = payload?.detail;
+      if (typeof observeAuth === "function") observeAuth(err.status);
+      streamErr = err;
+    } else if (typeof onSseEvent === "function") {
+      onSseEvent({ ...(payload || {}), type: payload?.type || evName });
+    }
+  };
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const piece = decoder ? decoder.decode(value, { stream: true }) : String(value || "");
+    parseSseFramesFromText(piece, bufState, dispatchFrame);
+    if (streamErr) throw streamErr;
+  }
+  if (decoder) parseSseFramesFromText(decoder.decode(), bufState, dispatchFrame);
+  if (streamErr) throw streamErr;
+  return finalResult;
+}
+
+async function recoverAgentTurnAfterDisconnect(options = {}, cause = null) {
+  const pending = readPendingAgentJob();
+  if (pending?.jobId) {
+    try {
+      return await pollAgentJobResult(pending.jobId, options);
+    } catch (err) {
+      if (err && err.code !== "AGENT_DISCONNECTED") throw err;
+    }
+  }
+  for (let attempt = 0; attempt < agentPollMaxAttempts(); attempt += 1) {
+    const recovered = projectStateLooksComplete(await fetchProjectStateSnapshot(options), pending || options);
+    if (recovered) return recovered;
+    await sleepMs(agentPollIntervalMs());
+  }
+  throw disconnectRecoveryError(cause);
+}
+
+async function followAcceptedAgentJob(payload, options = {}, onSseEvent = null) {
+  const jobId = agentJobIdOf(payload);
+  if (!jobId) return payload;
+  const pending = readPendingAgentJob() || {};
+  persistPendingAgentJob({
+    ...pending,
+    jobId,
+    projectId: options.projectId || state.projectId,
+    status: payload.status || "accepted",
+  });
+  if (payload.result && typeof payload.result === "object") return payload.result;
+  if (payload.assistant_reply || payload.intent) return payload;
+  return pollAgentJobResult(jobId, { ...options, clientRequestId: pending.clientRequestId }, onSseEvent);
 }
 
 async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
@@ -1984,11 +2390,14 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
   }
   const streamPath = jsonPath.endsWith("/agent-chat") ? `${jsonPath}/stream` : jsonPath;
   const observeAuth = agentAuthObserver(streamPath, targetBase, includeAuth);
-  const textOnly = isHkuTextProvider(explicitProvider || state.llmProvider);
-  const fallback = () => {
-    if (textOnly) throw new Error("港大对话未收到完整结果，未自动重发。请先核对本次请求状态。");
-    return apiFetch(jsonPath, options);
+  const recoverOpts = {
+    explicitProjectKey,
+    explicitProvider,
+    explicitApiBase,
+    projectId: state.projectId,
+    clientRequestId: options.clientRequestId || readPendingAgentJob()?.clientRequestId,
   };
+  const startJsonFallback = () => apiFetch(jsonPath, options);
   const reqHeaders = {
     ...buildHeaders(streamPath, fetchOpts.method || "POST", explicitProjectKey, includeAuth, explicitProvider, targetBase),
     ...(options.headers || {}),
@@ -2004,14 +2413,29 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
       headers: reqHeaders,
     });
   } catch (netErr) {
-    return fallback();
+    return recoverAgentTurnAfterDisconnect(recoverOpts, netErr);
   }
 
   if (resp.status === 404 || resp.status === 405) {
-    return fallback();
+    // Stream route missing: this JSON POST is the first execution, not a retry.
+    const data = await startJsonFallback();
+    if (resp.status !== 202 && isAcceptedAgentJob(data) && agentJobIdOf(data)) {
+      return followAcceptedAgentJob(data, recoverOpts, onSseEvent);
+    }
+    return data;
   }
 
   const contentType = String(resp.headers?.get?.("content-type") || "").toLowerCase();
+  if (resp.status === 202) {
+    const text = await resp.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch {
+      data = { detail: text };
+    }
+    return followAcceptedAgentJob(data || {}, recoverOpts, onSseEvent);
+  }
   if (!resp.ok) {
     observeAuth(resp.status);
     const errText = await resp.text();
@@ -2028,9 +2452,6 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
   }
 
   if (!contentType.includes("text/event-stream") || !resp.body || typeof resp.body.getReader !== "function") {
-    if (contentType.includes("text/event-stream")) {
-      return fallback();
-    }
     const text = await resp.text();
     let data = null;
     let jsonParseFailed = false;
@@ -2045,50 +2466,27 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
       err.status = resp.status;
       throw err;
     }
+    if (isAcceptedAgentJob(data) && agentJobIdOf(data)) {
+      return followAcceptedAgentJob(data, recoverOpts, onSseEvent);
+    }
     return data;
   }
 
-  const reader = resp.body.getReader();
-  const decoder = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8") : null;
-  const bufState = { buf: "" };
   let finalResult = null;
-  let streamErr = null;
-
-  const dispatchFrame = (evName, payload) => {
-    if (evName === "result") {
-      finalResult = payload;
-    } else if (evName === "error") {
-      const err = new Error(payload?.detail || `HTTP ${payload?.status || 502}`);
-      err.status = Number(payload?.status) || 502;
-      err.detail = payload?.detail;
-      observeAuth(err.status);
-      streamErr = err;
-    } else if (typeof onSseEvent === "function") {
-      onSseEvent({ ...(payload || {}), type: payload?.type || evName });
-    }
-  };
-
   try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      const piece = decoder ? decoder.decode(value, { stream: true }) : String(value || "");
-      parseSseFramesFromText(piece, bufState, dispatchFrame);
-      if (streamErr) throw streamErr;
-    }
-    if (decoder) {
-      parseSseFramesFromText(decoder.decode(), bufState, dispatchFrame);
-    }
-    if (streamErr) throw streamErr;
+    finalResult = await readAgentSseBody(resp, onSseEvent, observeAuth);
   } catch (err) {
-    if (streamErr || (err && Number(err.status) >= 400)) throw err;
-    if (!finalResult) {
-      return fallback();
-    }
+    if (err && Number(err.status) >= 400) throw err;
+    if (!finalResult) return recoverAgentTurnAfterDisconnect(recoverOpts, err);
   }
 
-  if (finalResult) return finalResult;
-  return fallback();
+  if (finalResult) {
+    if (isAcceptedAgentJob(finalResult) && agentJobIdOf(finalResult) && !finalResult.assistant_reply && !finalResult.intent) {
+      return followAcceptedAgentJob(finalResult, recoverOpts, onSseEvent);
+    }
+    return finalResult;
+  }
+  return recoverAgentTurnAfterDisconnect(recoverOpts);
 }
 
 function getSupportedProviderList() {
@@ -2823,6 +3221,8 @@ function appendStreamCard(kind, metaLeft, metaRight, bodyHtml, attrs = null) {
   state.logCount += 1;
   const cntEl = document.getElementById("txt-log-count");
   if (cntEl) cntEl.textContent = String(state.logCount);
+  persistSessionChat();
+  persistSessionProject();
   return card;
 }
 
@@ -5349,10 +5749,11 @@ function beginBusyIndicator(modeLabel, reqEpoch, requestId = "") {
 function surfaceTurnError(err, retryContext) {
   state.lastFailedTurn = retryContext || null;
   const isAuthErr = Boolean(err && err.status === 401);
+  const disconnected = err?.code === "AGENT_DISCONNECTED";
   const notSent = err?.code === "PROVIDER_UNCONFIGURED";
   const badgeOut = document.getElementById("badge-outcome");
   if (badgeOut) {
-    badgeOut.textContent = notSent ? "未发送" : isAuthErr ? "AUTH REQUIRED" : "ERROR";
+    badgeOut.textContent = notSent ? "未发送" : disconnected ? "等待结果" : isAuthErr ? "AUTH REQUIRED" : "ERROR";
     badgeOut.className = "badge mono warn";
   }
 
@@ -5375,9 +5776,9 @@ function surfaceTurnError(err, retryContext) {
       `;
     } else {
       banner.innerHTML = `
-        <strong>${notSent ? "服务商未配置" : "请求失败"}</strong> <code>${escapeHtml((err && err.message) || "Unknown error")}</code>
+        <strong>${notSent ? "服务商未配置" : disconnected ? "连接中断，未自动重发" : "请求失败"}</strong> <code>${escapeHtml((err && err.message) || "Unknown error")}</code>
         <div class="banner-actions">
-          ${retryContext ? '<button type="button" class="btn-primary btn-compact" data-action="retry-last">重试</button>' : ""}
+          ${retryContext ? `<button type="button" class="btn-primary btn-compact" data-action="retry-last">${disconnected ? "继续等待结果" : "重试"}</button>` : ""}
           <button type="button" class="btn-ghost" data-action="open-auth">检查网关与密钥</button>
         </div>
       `;
@@ -5386,8 +5787,8 @@ function surfaceTurnError(err, retryContext) {
 
   appendStreamCard(
     "err",
-    notSent ? "服务商未配置" : isAuthErr ? "Agent 鉴权拦截 (401)" : "请求异常",
-    notSent ? "未发送" : isAuthErr ? "HTTP 401" : `HTTP ${(err && err.status) || "ERR"}`,
+    notSent ? "服务商未配置" : disconnected ? "连接中断" : isAuthErr ? "Agent 鉴权拦截 (401)" : "请求异常",
+    notSent ? "未发送" : disconnected ? "未重发" : isAuthErr ? "HTTP 401" : `HTTP ${(err && err.status) || "ERR"}`,
     isAuthErr
       ? "未提供有效 Access Token 或 BYO API Key。请点击上方横幅配置密钥，或一键切回确定性状态机立即运行。"
       : escapeHtml((err && err.message) || "请求异常")
@@ -5626,7 +6027,44 @@ function handleLocalReadOnlyDeterministicResponse(utterance) {
   return true;
 }
 
+async function resumePendingAgentJob() {
+  const pending = readPendingAgentJob();
+  if (!pending || pending.projectId !== state.projectId || state.inFlight) return false;
+  const sequence = ++state.turnSequence;
+  const reqEpoch = state.sessionEpoch;
+  const stopBusy = beginBusyIndicator("正在恢复未完成的 Agent 任务…", reqEpoch, pending.clientRequestId || "");
+  try {
+    const recovered = await recoverAgentTurnAfterDisconnect({
+      projectId: pending.projectId,
+      explicitProjectKey: pending.projectKey || state.projectKey,
+      clientRequestId: pending.clientRequestId,
+    });
+    if (reqEpoch !== state.sessionEpoch) return false;
+    if (applyTurnResult(recovered, pending.utterance || "", sequence, pending.clientRequestId || "")) {
+      persistPendingAgentJob(null);
+      return true;
+    }
+    return false;
+  } catch (err) {
+    if (reqEpoch === state.sessionEpoch) {
+      surfaceTurnError(err, {
+        kind: "refine",
+        utterance: pending.utterance || "",
+        clientRequestId: pending.clientRequestId,
+        replayRequest: null,
+      });
+    }
+    return false;
+  } finally {
+    stopBusy();
+  }
+}
+
 async function replayExactRequest(retryCtx) {
+  const pending = readPendingAgentJob();
+  if (pending && pending.projectId === state.projectId) {
+    return resumePendingAgentJob();
+  }
   const reqSpec = retryCtx && retryCtx.replayRequest;
   if (!reqSpec) {
     if (retryCtx && retryCtx.kind === "refine") {
@@ -5907,7 +6345,7 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
   const reqPath = isAgent ? `/v1/projects/${reqProjectId}/agent-chat` : `/v1/projects/${reqProjectId}/turn`;
   const reqProvider = isAgent ? state.llmProvider : null;
   const reqModel = isAgent ? state.llmModel : null;
-  const reqHeaders = isAgent ? {} : { "X-MRNAX-Idempotency-Key": clientRequestId };
+  const reqHeaders = { "X-MRNAX-Idempotency-Key": clientRequestId };
   const turnBodyObj = {
     mode: "initial",
     user_utterance: utterance,
@@ -5943,11 +6381,7 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
     };
     if (meta.readOnlyExplanation || isHkuTextProvider(reqProvider)) bodyObj.read_only = true;
     if (effScaffold) bodyObj.scaffold_id = effScaffold;
-    if (shouldAttachSeq && prot) {
-      bodyObj.protein_sequence = prot;
-      if (extraChains.length) bodyObj.additional_protein_sequences = extraChains;
-      if (effAccession) bodyObj.accession_or_source = effAccession;
-    }
+    attachStructuredProteinFields(bodyObj);
   } else {
     bodyObj = turnBodyObj;
   }
@@ -6006,7 +6440,19 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
       explicitApiBase: apiBaseSnapshot,
       headers: reqHeaders,
       body: JSON.stringify(bodyObj),
+      clientRequestId,
     };
+    if (isAgent) {
+      persistPendingAgentJob({
+        projectId: reqProjectId,
+        projectKey: reqProjectKey,
+        clientRequestId,
+        path: reqPath,
+        startedAt: Date.now(),
+        historyLen: null,
+        intentCount: state.intentHistory.length,
+      });
+    }
     const res = isAgent
       ? await streamAgentChatTurn(reqPath, fetchOpts, (sseEv) =>
           updateLiveGlassTelemetry(sseEv, reqEpoch, clientRequestId)
@@ -6014,6 +6460,7 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
       : await apiFetch(reqPath, fetchOpts);
     if (reqEpoch !== state.sessionEpoch || reqProjectId !== state.projectId) return false;
     if (applyTurnResult(res, utterance, sequence, clientRequestId)) {
+      persistPendingAgentJob(null);
       if (draftEl && draftText) {
         clearSubmittedFieldIfUnchanged(draftEl, draftText, reqEpoch);
       }
@@ -6086,7 +6533,7 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
   const reqPath = isAgent ? `/v1/projects/${reqProjectId}/agent-chat` : `/v1/projects/${reqProjectId}/turn`;
   const reqProvider = isAgent ? state.llmProvider : null;
   const reqModel = isAgent ? state.llmModel : null;
-  const reqHeaders = isAgent ? {} : { "X-MRNAX-Idempotency-Key": clientRequestId };
+  const reqHeaders = { "X-MRNAX-Idempotency-Key": clientRequestId };
   let bodyObj;
   if (isAgent) {
     const profSel = (meta.complianceTrack || document.getElementById("sel-profile")?.value || "").trim();
@@ -6102,6 +6549,7 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
     if (profSel) bodyObj.compliance_track = profSel;
     if (modSel) bodyObj.modality = modSel;
     if (scafSel) bodyObj.scaffold_id = scafSel;
+    attachStructuredProteinFields(bodyObj);
   } else {
     bodyObj = effectiveOverride || {
       mode: "refine",
@@ -6164,7 +6612,18 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
       explicitApiBase: apiBaseSnapshot,
       headers: reqHeaders,
       body: JSON.stringify(bodyObj),
+      clientRequestId,
     };
+    if (isAgent) {
+      persistPendingAgentJob({
+        projectId: reqProjectId,
+        projectKey: reqProjectKey,
+        clientRequestId,
+        path: reqPath,
+        startedAt: Date.now(),
+        intentCount: state.intentHistory.length,
+      });
+    }
     const res = isAgent
       ? await streamAgentChatTurn(reqPath, fetchOpts, (sseEv) =>
           updateLiveGlassTelemetry(sseEv, reqEpoch, clientRequestId)
@@ -6172,6 +6631,7 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
       : await apiFetch(reqPath, fetchOpts);
     if (reqEpoch !== state.sessionEpoch || reqProjectId !== state.projectId) return false;
     if (applyTurnResult(res, utterance, sequence, clientRequestId)) {
+      persistPendingAgentJob(null);
       if (!effectiveOverride && draftEl && draftText) {
         clearSubmittedFieldIfUnchanged(draftEl, draftText, reqEpoch);
       }
@@ -8239,6 +8699,9 @@ function resetProjectWorkspaceState({ silent = false } = {}) {
   state.inFlight = false;
   state.projectId = `proj_${Math.random().toString(36).slice(2, 8)}`;
   state.projectKey = mintProjectKey();
+  persistPendingAgentJob(null);
+  safeStorageRemove("session", SESSION_CHAT_STORE_KEY);
+  persistSessionProject();
   state.intentHistory = [];
   state.completedRevisions = [];
   state.activeVersion = 0;
@@ -8683,6 +9146,13 @@ function wireEvents() {
     e?.stopPropagation?.();
     toggleModelPickerPopover();
   });
+  if (typeof window.addEventListener === "function") {
+    const repositionPicker = () => {
+      if (state.modelPickerOpen) positionModelPickerPopover();
+    };
+    window.addEventListener("resize", repositionPicker);
+    window.addEventListener("scroll", repositionPicker, true);
+  }
   if (typeof document.addEventListener === "function") {
     document.addEventListener("click", (e) => {
       if (state.modelPickerOpen && e && e.target && typeof e.target.closest === "function") {
@@ -9588,6 +10058,8 @@ function wireEvents() {
 
 document.addEventListener("DOMContentLoaded", () => {
   initConfig();
+  restoreSessionProject();
+  persistSessionProject();
   setStudioState("empty");
   switchCanvasTab("overview");
   switchDataHubSubtab("apis");
@@ -9603,5 +10075,7 @@ document.addEventListener("DOMContentLoaded", () => {
     state.userEditedProtein = false;
   }
   updateProteinBadge();
+  restoreSessionChat();
   refreshSystemStatus();
+  resumePendingAgentJob();
 });
