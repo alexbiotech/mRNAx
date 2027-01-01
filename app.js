@@ -703,6 +703,7 @@ const state = {
   userChoseModel: false,
   userChoseBenchChem: false,
   pendingStoredModel: "",
+  restoredGatewayProvider: "",
   activeRequestCount: 0,
   inFlight: false,
   lastFailedTurn: null,
@@ -1395,7 +1396,7 @@ function serverProviderConfigured(provider) {
 
 function syncModelTriggerButton() {
   const prov = state.llmProvider || "deepseek";
-  const mdl = state.llmModel || DEFAULT_PROVIDER_MODELS[prov] || "deepseek-flash";
+  const mdl = state.llmModel || DEFAULT_PROVIDER_MODELS[prov] || "等待模型目录";
   const provLabel = PROVIDER_DISPLAY_NAMES[prov] || prov;
   const lblEl = document.getElementById("mp-btn-label");
   if (lblEl) lblEl.textContent = `${provLabel} · ${mdl}`;
@@ -2096,7 +2097,10 @@ function getSupportedProviderList() {
     !base.includes(p) && (!isHkuTextProvider(p) || state.supportedModels[p]?.includes(HKU_TEXT_MODELS[p]))
   );
   // Keep an explicit choice during refresh without treating it as configured.
-  if (isHkuTextProvider(state.llmProvider) && !extras.includes(state.llmProvider)) extras.push(state.llmProvider);
+  if (state.llmProvider && !base.includes(state.llmProvider) && !extras.includes(state.llmProvider) &&
+      (isHkuTextProvider(state.llmProvider) || state.llmProvider === state.restoredGatewayProvider)) {
+    extras.push(state.llmProvider);
+  }
   return [...base, ...extras];
 }
 
@@ -2106,7 +2110,8 @@ function getModelsForProvider(provider) {
   const runtime = (state.supportedModels && state.supportedModels[provider]) || [];
   const merged = Array.from(new Set([...runtime, ...curated]));
   if (merged.length) return merged;
-  return [state.defaultModels[provider] || DEFAULT_PROVIDER_MODELS[provider] || "deepseek-flash"];
+  const fallback = state.defaultModels[provider] || DEFAULT_PROVIDER_MODELS[provider];
+  return fallback ? [fallback] : [];
 }
 
 function syncGatewayProviderOptions(select, providers) {
@@ -2152,7 +2157,7 @@ function syncModelOptions(provider, { skipOpenModal = false } = {}) {
   const fallback =
     (state.defaultModels && state.defaultModels[prov]) ||
     DEFAULT_PROVIDER_MODELS[prov] ||
-    models[0];
+    models[0] || "";
   if (isHkuTextProvider(prov)) {
     state.llmModel = HKU_TEXT_MODELS[prov];
   } else if (!models.includes(state.llmModel)) {
@@ -2268,7 +2273,7 @@ function setModelPreference(modelName, { userInitiated = false, parseCompound = 
   state.llmModel =
     (cleaned && (isAllowed || acceptCustom))
       ? cleaned
-      : (state.defaultModels[prov] || DEFAULT_PROVIDER_MODELS[prov] || allowed[0]);
+      : (state.defaultModels[prov] || DEFAULT_PROVIDER_MODELS[prov] || allowed[0] || "");
   if (userInitiated) {
     state.userChoseModel = true;
     state.pendingStoredModel = "";
@@ -2285,8 +2290,10 @@ function setProviderPreference(value, { userInitiated = false } = {}) {
   // The settings select originally contained only seven built-in vendors. It cannot
   // decide whether an advertised provider is supported by the model picker.
   const supported = getSupportedProviderList();
-  if (userInitiated && !supported.includes(provider)) return false;
-  state.llmProvider = supported.includes(provider) || isHkuTextProvider(provider) ? provider : "deepseek";
+  if (userInitiated && (!supported.includes(provider) ||
+      (provider === state.restoredGatewayProvider && !state.supportedModels[provider]?.length))) return false;
+  const restoring = !userInitiated && provider && provider === state.restoredGatewayProvider;
+  state.llmProvider = supported.includes(provider) || isHkuTextProvider(provider) || restoring ? provider : "deepseek";
   state.byoKey = (state.byoKeys && state.byoKeys[state.llmProvider]) || "";
   if (select) select.value = state.llmProvider;
   if (userInitiated) {
@@ -2305,10 +2312,14 @@ function updateAgentAuthPill(statusPayload) {
   }
   const pill = document.getElementById("pill-agent-auth");
   if (!pill) return;
-  const activeModelName = state.llmModel || DEFAULT_PROVIDER_MODELS[state.llmProvider] || "deepseek-flash";
+  const activeModelName = state.llmModel || DEFAULT_PROVIDER_MODELS[state.llmProvider] || "等待模型目录";
   const configured = serverProviderConfigured(state.llmProvider);
   pill.className = "auth-pill mono muted";
-  if (state.byoKey) {
+  if (state.restoredGatewayProvider && state.restoredGatewayProvider === state.llmProvider &&
+      !state.supportedModels[state.llmProvider]?.length) {
+    pill.textContent = "Agent: 请确认服务商";
+    pill.title = "已保留上次选择。当前网关未公布该服务商，发送已暂停。";
+  } else if (state.byoKey) {
     pill.className = "auth-pill mono ok";
     pill.textContent = `Agent: BYO ${activeModelName} ✓`;
     pill.title = "已配置自带密钥，未验证模型推理";
@@ -2477,8 +2488,16 @@ function initConfig() {
   const cleanStoredProv = storedProv ? storedProv.trim().toLowerCase() : "";
   // A saved HKU provider remains an explicit choice before the catalog is
   // fetched, even when the model or the separate user-choice flag is missing.
+  // Retain the pair while the catalog loads. A stored name never authorizes a POST.
+  state.restoredGatewayProvider = "";
+  if (/^[a-z][a-z0-9_.-]{0,49}$/.test(cleanStoredProv) &&
+      !looksLikeCredentialClient(cleanStoredProv) && !(cleanStoredProv in Object.prototype) &&
+      !isHkuTextProvider(cleanStoredProv) && !Object.prototype.hasOwnProperty.call(DEFAULT_PROVIDER_MODELS, cleanStoredProv)) {
+    state.restoredGatewayProvider = cleanStoredProv;
+  }
   const isKnownStoredProv = Boolean(
-    cleanStoredProv && (isHkuTextProvider(cleanStoredProv) || getSupportedProviderList().includes(cleanStoredProv))
+    cleanStoredProv && (isHkuTextProvider(cleanStoredProv) || state.restoredGatewayProvider ||
+                        getSupportedProviderList().includes(cleanStoredProv))
   );
   const isUntouchedLegacyDefault =
     (!cleanStoredProv || cleanStoredProv === "deepseek") &&
@@ -2547,6 +2566,12 @@ function buildHeaders(
       (creds.byoKeys && creds.byoKeys[prov]) ||
       (targetOrigin === normalizeOrigin(state.apiBase) && prov === state.llmProvider ? state.byoKey : "");
     if (method === "POST" && /^\/v1\/projects\/[^/]+\/agent-chat(?:\/stream)?$/.test(path)) {
+      if (state.restoredGatewayProvider && prov === state.restoredGatewayProvider &&
+          (targetOrigin !== normalizeOrigin(state.apiBase) || !state.supportedModels[prov]?.length)) {
+        const err = new Error("当前网关尚未公布已保存的服务商。请刷新目录或明确改选，本次未发送。");
+        err.code = "PROVIDER_UNCONFIRMED";
+        throw err;
+      }
       if (isHkuTextProvider(prov)) {
         if (targetOrigin !== normalizeOrigin(state.apiBase) || !state.callerTokenAuthenticated ||
             serverProviderConfigured(prov) !== true || !state.supportedModels[prov]?.includes(HKU_TEXT_MODELS[prov]) ||
