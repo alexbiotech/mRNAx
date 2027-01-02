@@ -19,15 +19,7 @@ const FALLBACK_DLL3_CD3 = {
   accession_or_source: "SYNTHETIC_NON_PROPRIETARY_DLL3_CD3_DUAL_CHAIN_DEMO_V1",
 };
 
-// These opt-in routes are advertised by a signed-in gateway, never by a browser key.
-const HKU_TEXT_MODELS = Object.freeze({ "hku-kimi": "Kimi-K3.1-Pro", "hku-gemini": "gemini-4-neon" });
-function isHkuTextProvider(provider) {
-  return Object.prototype.hasOwnProperty.call(HKU_TEXT_MODELS, provider);
-}
-
 const PROVIDER_DISPLAY_NAMES = {
-  "hku-kimi": "港大 Kimi（只读文本）",
-  "hku-gemini": "港大 Gemini（High · 只读文本）",
   openai: "OpenAI",
   gemini: "Gemini",
   zai: "Z.AI",
@@ -196,6 +188,34 @@ const METRIC_LABELS = {
   structrfm_cds_median_shape: { shortLabel: "SHAPE 反应度", higherBetter: false, decimals: 3 },
   cds_gc_fraction: { shortLabel: "CDS GC 占比", higherBetter: true, decimals: 3 },
 };
+
+function contractMetricRegistry() {
+  if (typeof METRIC_REGISTRY !== "undefined" && METRIC_REGISTRY) return METRIC_REGISTRY;
+  if (typeof window !== "undefined" && window.METRIC_REGISTRY) return window.METRIC_REGISTRY;
+  return null;
+}
+
+function applyContractMetricRegistry() {
+  const registry = contractMetricRegistry();
+  if (!registry) return;
+  for (const [metricId, meta] of Object.entries(registry)) {
+    if (!METRIC_LABELS[metricId]) {
+      METRIC_LABELS[metricId] = { shortLabel: String(metricId).replace(/_/g, " "), decimals: 3 };
+    }
+    METRIC_LABELS[metricId].higherBetter = Boolean(meta.higherBetter);
+    METRIC_LABELS[metricId].direction = meta.direction;
+    METRIC_LABELS[metricId].unit = meta.unit;
+  }
+}
+
+function registryDirection(metricId, fallbackDirection) {
+  const registry = contractMetricRegistry();
+  if (registry && registry[metricId] && registry[metricId].direction) return registry[metricId].direction;
+  const catalog = METRIC_LABELS[metricId];
+  if (catalog && catalog.direction) return catalog.direction;
+  if (catalog) return catalog.higherBetter ? "maximize" : "minimize";
+  return fallbackDirection;
+}
 
 const STRATEGY_LABELS = {
   reference_baseline: "参考基准 R",
@@ -618,205 +638,6 @@ function mintClientRequestId() {
   return "req_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-const SESSION_PROJECT_STORE_KEY = "mrnax_session_project";
-const SESSION_PENDING_AGENT_STORE_KEY = "mrnax_pending_agent_job";
-const SESSION_CHAT_STORE_KEY = "mrnax_session_chat";
-
-function agentPollIntervalMs() {
-  const raw = Number(globalThis.__MRNAX_AGENT_POLL_MS);
-  return Number.isFinite(raw) && raw >= 0 ? raw : 1500;
-}
-
-function agentPollMaxAttempts() {
-  const raw = Number(globalThis.__MRNAX_AGENT_POLL_MAX);
-  return Number.isFinite(raw) && raw > 0 ? raw : 40;
-}
-
-function readJsonStore(key) {
-  const raw = safeStorageGet("session", key);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return null;
-  }
-}
-
-function writeJsonStore(key, value) {
-  try {
-    safeStorageSet("session", key, JSON.stringify(value));
-  } catch {
-    // ignore quota / private-mode failures
-  }
-}
-
-function persistSessionProject() {
-  writeJsonStore(SESSION_PROJECT_STORE_KEY, {
-    projectId: state.projectId,
-    projectKey: state.projectKey,
-    apiBase: normalizeOrigin(state.apiBase),
-  });
-}
-
-function persistPendingAgentJob(job) {
-  if (!job) {
-    safeStorageRemove("session", SESSION_PENDING_AGENT_STORE_KEY);
-    return;
-  }
-  writeJsonStore(SESSION_PENDING_AGENT_STORE_KEY, job);
-}
-
-function readPendingAgentJob() {
-  const job = readJsonStore(SESSION_PENDING_AGENT_STORE_KEY);
-  return job && typeof job === "object" ? job : null;
-}
-
-function persistSessionChat() {
-  const box = document.getElementById("chat-stream");
-  if (!box || typeof box.querySelectorAll !== "function") return;
-  const cards = Array.from(box.querySelectorAll(".turn-card")).map((card) => ({
-    kind: ["user", "agent", "warn", "err", "pending"].find((k) => card.classList?.contains(k)) || "agent",
-    html: card.innerHTML,
-    reqId: card.dataset?.reqId || "",
-  }));
-  writeJsonStore(SESSION_CHAT_STORE_KEY, {
-    projectId: state.projectId,
-    cards,
-    logCount: state.logCount,
-  });
-}
-
-function restoreSessionChat() {
-  const saved = readJsonStore(SESSION_CHAT_STORE_KEY);
-  const box = document.getElementById("chat-stream");
-  if (!saved || saved.projectId !== state.projectId || !Array.isArray(saved.cards) || !box) return false;
-  if (typeof document.createElement !== "function") return false;
-  box.replaceChildren();
-  for (const item of saved.cards) {
-    if (!item || typeof item.html !== "string") continue;
-    const card = document.createElement("div");
-    const kind = ["user", "agent", "warn", "err", "pending"].includes(item.kind) ? item.kind : "agent";
-    card.className = `turn-card ${kind}`;
-    if (item.reqId && card.dataset) card.dataset.reqId = String(item.reqId);
-    card.innerHTML = item.html;
-    box.appendChild(card);
-  }
-  state.logCount = Number(saved.logCount) || saved.cards.length;
-  const cntEl = document.getElementById("txt-log-count");
-  if (cntEl) cntEl.textContent = String(state.logCount);
-  if (saved.cards.length) setStudioState("active");
-  return saved.cards.length > 0;
-}
-
-function restoreSessionProject() {
-  const saved = readJsonStore(SESSION_PROJECT_STORE_KEY);
-  if (!saved || typeof saved.projectId !== "string" || typeof saved.projectKey !== "string") return false;
-  if (!/^proj_[a-z0-9]+$/i.test(saved.projectId) || !/^pk_[a-z0-9]+$/i.test(saved.projectKey)) return false;
-  if (saved.apiBase && saved.apiBase !== normalizeOrigin(state.apiBase)) return false;
-  state.projectId = saved.projectId;
-  state.projectKey = saved.projectKey;
-  const txtProj = document.getElementById("txt-project-id");
-  if (txtProj) txtProj.textContent = state.projectId;
-  return true;
-}
-
-function currentStructuredProtein() {
-  const protEl = document.getElementById("input-protein");
-  const protein = String((protEl && protEl.value) || "")
-    .trim()
-    .toUpperCase()
-    .replace(/\s+/g, "");
-  const extra = getExtraProteinChains();
-  const accession =
-    state.proteinAccession ||
-    (protein === FALLBACK_EGFP && !extra.length ? "GenBank:U55762.1" : null);
-  return { protein, extra, accession };
-}
-
-function attachStructuredProteinFields(bodyObj) {
-  if (!bodyObj || typeof bodyObj !== "object") return bodyObj;
-  const { protein, extra, accession } = currentStructuredProtein();
-  if (!protein) return bodyObj;
-  bodyObj.protein_sequence = protein;
-  if (extra.length) bodyObj.additional_protein_sequences = extra;
-  if (accession) bodyObj.accession_or_source = accession;
-  return bodyObj;
-}
-
-function agentIdempotencyHeaders(clientRequestId) {
-  return clientRequestId ? { "X-MRNAX-Idempotency-Key": clientRequestId } : {};
-}
-
-function isAcceptedAgentJob(payload) {
-  return Boolean(
-    payload &&
-      typeof payload === "object" &&
-      (payload.job_id || payload.jobId) &&
-      (payload.status === "accepted" ||
-        payload.status === "queued" ||
-        payload.status === "running" ||
-        payload.accepted === true ||
-        !payload.assistant_reply)
-  );
-}
-
-function agentJobIdOf(payload) {
-  if (!payload || typeof payload !== "object") return "";
-  return String(payload.job_id || payload.jobId || "").trim();
-}
-
-function sleepMs(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function projectStateLooksComplete(projectState, pending) {
-  if (!projectState || typeof projectState !== "object") return null;
-  const history = Array.isArray(projectState.chat_history) ? projectState.chat_history : [];
-  const reqId = pending && pending.clientRequestId;
-  if (reqId) {
-    const matched = [...history].reverse().find((item) => {
-      if (!item || typeof item !== "object") return false;
-      return item.client_request_id === reqId || item.request_id === reqId || item.job_id === pending.jobId;
-    });
-    if (matched && (matched.assistant_reply || matched.role === "assistant" || matched.content)) {
-      return {
-        assistant_reply: matched.assistant_reply || matched.content || "",
-        tool_calls: matched.tool_calls || [],
-        intent: matched.intent || (Array.isArray(projectState.intents) ? projectState.intents.at(-1) : null),
-        report: projectState.latest_report || matched.report || null,
-        candidates: projectState.candidates || [],
-        provider: matched.provider,
-        model: matched.model,
-      };
-    }
-  }
-  const lastAssistant = [...history].reverse().find((item) => item && (item.role === "assistant" || item.assistant_reply));
-  if (lastAssistant && pending && pending.historyLen != null && history.length > pending.historyLen) {
-    return {
-      assistant_reply: lastAssistant.assistant_reply || lastAssistant.content || "",
-      tool_calls: lastAssistant.tool_calls || [],
-      intent: Array.isArray(projectState.intents) ? projectState.intents.at(-1) : null,
-      report: projectState.latest_report || null,
-      candidates: projectState.candidates || [],
-    };
-  }
-  if (
-    pending &&
-    pending.intentCount != null &&
-    Number(projectState.intent_count) > Number(pending.intentCount) &&
-    Array.isArray(projectState.intents) &&
-    projectState.intents.length
-  ) {
-    return {
-      intent: projectState.intents[projectState.intents.length - 1],
-      report: projectState.latest_report || null,
-      candidates: projectState.candidates || [],
-      assistant_reply: "",
-    };
-  }
-  return null;
-}
-
 function isLocalHostPage() {
   const h = window.location.hostname;
   return h === "localhost" || h === "127.0.0.1" || h === "";
@@ -862,7 +683,6 @@ const state = {
   modelPickerQuery: "",
   configGeneration: 0,
   statusRequestSeq: 0,
-  catalogRequestSeq: 0,
   connectorRequestSeq: 0,
   sessionEpoch: 1,
   proposalDraftRevision: 0,
@@ -902,7 +722,6 @@ const state = {
   userChoseModel: false,
   userChoseBenchChem: false,
   pendingStoredModel: "",
-  restoredGatewayProvider: "",
   activeRequestCount: 0,
   inFlight: false,
   lastFailedTurn: null,
@@ -1451,9 +1270,18 @@ function switchWorkspaceTab(tabName) {
   }
 }
 
+function contractRnaFormats() {
+  const generated =
+    (typeof window !== "undefined" && window.MRNAX_CONTRACTS) ||
+    (typeof MRNAX_CONTRACTS !== "undefined" ? MRNAX_CONTRACTS : null);
+  const values = generated?.schemas?.DesignSpec?.properties?.rna_format?.enum;
+  return Array.isArray(values) ? Array.from(values) : [];
+}
+
 function setModality(mod) {
-  const allowed = ["linear_mrna", "circrna", "sarna"];
-  const next = allowed.includes(mod) ? mod : "linear_mrna";
+  const allowed = contractRnaFormats();
+  const next = allowed.includes(mod) ? mod : allowed[0] || "";
+  if (!next) return;
   state.modality = next;
   if (typeof document.querySelectorAll === "function") {
     document.querySelectorAll("#modality-switch .modality-opt").forEach((btn) => {
@@ -1547,7 +1375,7 @@ function setStudioState(nextState) {
 }
 
 function switchCanvasTab(tabName) {
-  const valid = ["monitor", "overview", "structure", "metrics", "export"];
+  const valid = ["monitor", "overview", "structure", "metrics", "export", "compiler"];
   const target = valid.includes(tabName) ? tabName : "overview";
   state.activeCanvasTab = target;
   for (const name of valid) {
@@ -1584,25 +1412,19 @@ function isValidCustomModelId(modelId) {
   return /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/.test(s);
 }
 
-// Unknown status must not be confused with an explicit negative configuration.
-function serverProviderConfigured(provider) {
-  if (!state.gatewayOnline || !isOnlineGatewayStatus(state.systemStatus)) return null;
-  const ready = state.systemStatus.server_llm_providers_ready;
-  if (Array.isArray(ready)) return ready.includes(provider);
-  const fromCatalog = state.liveModelCatalog?.providers?.[provider]?.server_configured;
-  return typeof fromCatalog === "boolean" ? fromCatalog : null;
-}
-
 function syncModelTriggerButton() {
   const prov = state.llmProvider || "deepseek";
-  const mdl = state.llmModel || DEFAULT_PROVIDER_MODELS[prov] || "等待模型目录";
+  const mdl = state.llmModel || DEFAULT_PROVIDER_MODELS[prov] || "deepseek-flash";
   const provLabel = PROVIDER_DISPLAY_NAMES[prov] || prov;
   const lblEl = document.getElementById("mp-btn-label");
   if (lblEl) lblEl.textContent = `${provLabel} · ${mdl}`;
   const dotEl = document.getElementById("mp-btn-dot");
   if (dotEl && dotEl.style) {
+    const readyList = Array.isArray(state.systemStatus?.server_llm_providers_ready)
+      ? state.systemStatus.server_llm_providers_ready
+      : [];
     const hasKey =
-      (state.callerTokenAuthenticated && serverProviderConfigured(prov) === true) ||
+      (state.callerTokenAuthenticated && readyList.includes(prov)) ||
       Boolean((state.byoKeys && state.byoKeys[prov]) || state.byoKey);
     dotEl.style.background = hasKey ? "var(--ok)" : "var(--ink-muted)";
   }
@@ -1624,6 +1446,11 @@ function renderModelPickerPopover() {
       : "all";
   const q = String(state.modelPickerQuery || "").trim().toLowerCase();
   const catalogProviders = state.liveModelCatalog?.providers || {};
+  const serverReady = new Set(
+    Array.isArray(state.systemStatus?.server_llm_providers_ready)
+      ? state.systemStatus.server_llm_providers_ready
+      : []
+  );
 
   const totalByProv = {};
   for (const p of providers) {
@@ -1659,12 +1486,9 @@ function renderModelPickerPopover() {
     });
     if (!filtered.length) continue;
 
-    const isServer = serverProviderConfigured(p);
+    const isServer = serverReady.has(p) || Boolean(cat?.server_configured);
     const hasByo = Boolean(state.byoKeys && state.byoKeys[p]);
-    const statusText = hasByo ? "BYO 已配置"
-      : isServer === null ? "配置待确认"
-      : isServer === false ? "需 BYO Key"
-      : state.callerTokenAuthenticated ? "网关已认证" : "网关已配置 · 待认证";
+    const statusText = hasByo ? "BYO 已配置" : isServer ? "网关就绪" : "需 BYO Key";
     htmlParts.push(
       `<div class="mp-group-hdr"><span>${escapeHtml(PROVIDER_DISPLAY_NAMES[p] || p)}</span><span class="mono">${escapeHtml(statusText)} · ${filtered.length}</span></div>`
     );
@@ -1685,60 +1509,10 @@ function renderModelPickerPopover() {
     }
   }
   if (!htmlParts.length) {
-    listEl.innerHTML = `<div class="empty-hint mono">未匹配到预设模型</div>`;
+    listEl.innerHTML = `<div class="empty-hint mono">未匹配到预设模型；可在下方直接输入任意自定义 Model ID</div>`;
   } else {
     listEl.innerHTML = htmlParts.join("");
   }
-}
-
-function clearModelPickerPopoverPosition(pop) {
-  if (!pop || !pop.style) return;
-  pop.style.position = "";
-  pop.style.insetInlineStart = "";
-  pop.style.insetInlineEnd = "";
-  pop.style.insetBlockStart = "";
-  pop.style.insetBlockEnd = "";
-  pop.style.left = "";
-  pop.style.right = "";
-  pop.style.top = "";
-  pop.style.bottom = "";
-  pop.style.width = "";
-  pop.style.maxWidth = "";
-}
-
-function positionModelPickerPopover() {
-  const pop = document.getElementById("model-picker-popover");
-  const wrap = document.getElementById("model-picker-wrap");
-  if (!pop || pop.hidden || !wrap || typeof pop.getBoundingClientRect !== "function") return;
-  const margin = 10;
-  const vw = window.innerWidth || document.documentElement.clientWidth || 0;
-  const vh = window.innerHeight || document.documentElement.clientHeight || 0;
-  if (!vw || !vh) return;
-  const wrapRect = wrap.getBoundingClientRect();
-  const maxWidth = Math.max(160, vw - margin * 2);
-  pop.style.position = "fixed";
-  pop.style.insetInlineStart = "auto";
-  pop.style.insetInlineEnd = "auto";
-  pop.style.insetBlockStart = "auto";
-  pop.style.insetBlockEnd = "auto";
-  pop.style.maxWidth = `${maxWidth}px`;
-  pop.style.width = `${Math.min(460, maxWidth)}px`;
-  const popRect = pop.getBoundingClientRect();
-  const width = Math.min(popRect.width || 460, maxWidth);
-  let left = wrapRect.right - width;
-  if (left < margin) left = margin;
-  if (left + width > vw - margin) left = Math.max(margin, vw - margin - width);
-  const studioActive = state.studioState === "active" ||
-    document.getElementById("view-studio")?.dataset?.studioState === "active";
-  let top = studioActive ? wrapRect.top - (popRect.height || 0) - 6 : wrapRect.bottom + 6;
-  if (top + (popRect.height || 0) > vh - margin) {
-    top = Math.max(margin, wrapRect.top - (popRect.height || 0) - 6);
-  }
-  if (top < margin) top = margin;
-  pop.style.left = `${Math.round(left)}px`;
-  pop.style.top = `${Math.round(top)}px`;
-  pop.style.right = "auto";
-  pop.style.bottom = "auto";
 }
 
 function toggleModelPickerPopover(forceOpen = null) {
@@ -1753,38 +1527,22 @@ function toggleModelPickerPopover(forceOpen = null) {
   }
   if (next) {
     renderModelPickerPopover();
-    positionModelPickerPopover();
     const searchEl = document.getElementById("model-picker-search");
     if (searchEl && typeof searchEl.focus === "function") searchEl.focus();
-  } else {
-    clearModelPickerPopoverPosition(pop);
   }
 }
 
 async function loadLiveModelCatalog(refresh = false) {
   const reqGen = state.configGeneration;
-  const statusSeq = state.statusRequestSeq;
-  const catalogSeq = ++state.catalogRequestSeq;
   const apiBaseSnap = normalizeOrigin(state.apiBase);
   if (!isTrustedApiOrigin(apiBaseSnap)) return null;
   try {
     const path = refresh ? "/v1/models?refresh=1" : "/v1/models";
     const cat = await apiFetch(path, { explicitApiBase: apiBaseSnap, includeAuth: true });
-    if (reqGen !== state.configGeneration || apiBaseSnap !== normalizeOrigin(state.apiBase) ||
-        statusSeq !== state.statusRequestSeq || catalogSeq !== state.catalogRequestSeq ||
-        state.startupApiRejected) {
+    if (reqGen !== state.configGeneration || apiBaseSnap !== normalizeOrigin(state.apiBase)) {
       return null;
     }
-    if (cat && typeof cat === "object" && cat.providers &&
-        typeof cat.providers === "object" && !Array.isArray(cat.providers)) {
-      // Catalog access is never proof of model access. A fresh explicit denial invalidates an older badge.
-      if (cat.caller_token_authenticated === false && state.callerTokenAuthenticated) {
-        state.callerTokenAuthenticated = false;
-        if (state.systemStatus) state.systemStatus = { ...state.systemStatus, caller_token_authenticated: false };
-        updateAgentAuthPill(null);
-        syncModelTriggerButton();
-        if (state.modelPickerOpen) renderModelPickerPopover();
-      }
+    if (cat && typeof cat === "object" && cat.providers && typeof cat.providers === "object") {
       state.liveModelCatalog = cat;
       const mergedSupported = { ...state.supportedModels };
       const mergedDefaults = { ...state.defaultModels };
@@ -1805,7 +1563,6 @@ async function loadLiveModelCatalog(refresh = false) {
         syncModelOptions(state.llmProvider, { skipOpenModal: dlgOpen });
       }
       syncModelTriggerButton();
-      updateAgentAuthPill(null);
       if (state.modelPickerOpen) renderModelPickerPopover();
       updateHeroPulseCounts();
       return cat;
@@ -1915,7 +1672,7 @@ function renderGlassBoxMonitor() {
 
   if (!listEl) return;
   if (!steps || !steps.length) {
-    listEl.innerHTML = `<div class="empty-hint mono">暂无运行记录</div>`;
+    listEl.innerHTML = `<div class="empty-hint mono">发送请求后，此处将实时展示 Agent 思考片段、搜索库与所选科学算法</div>`;
     return;
   }
 
@@ -2016,7 +1773,7 @@ function renderMetricsExplorer(cand) {
       badgeCnt.hidden = true;
       badgeCnt.textContent = "0";
     }
-    root.innerHTML = `<div class="empty-hint mono">暂无计算指标</div>`;
+    root.innerHTML = `<div class="empty-hint mono">生成并选中候选后，在此浏览全部分项计算指标、算法出处，并一键点击「问 Agent」解释或优化任意指标</div>`;
     return;
   }
 
@@ -2031,14 +1788,15 @@ function renderMetricsExplorer(cand) {
       d.value != null && Number.isFinite(Number(d.value))
         ? `${Number(d.value).toFixed(meta?.decimals ?? 3)}${d.unit ? ` ${d.unit}` : ""}`
         : "未测 (N/A)";
+    const resolvedDirection = registryDirection(d.metric_id, d.direction);
     const dirStr =
-      d.direction === "maximize"
+      resolvedDirection === "maximize"
         ? "越高越好 ↑"
-        : d.direction === "minimize"
+        : resolvedDirection === "minimize"
         ? "越低越好 ↓"
-        : d.direction === "target_band"
+        : resolvedDirection === "target_band"
         ? "目标区间"
-        : d.direction === "informational"
+        : resolvedDirection === "informational"
         ? "参考信息"
         : "约束检查";
     const chemMode =
@@ -2077,7 +1835,7 @@ function renderMetricsExplorer(cand) {
       group: classifyMetricCategory(mid),
       name: meta?.shortLabel || mid.replace(/_/g, " "),
       valStr: val != null && Number.isFinite(Number(val)) ? Number(val).toFixed(meta?.decimals ?? 3) : String(val ?? "—"),
-      dirStr: meta ? (meta.higherBetter ? "越高越好 ↑" : "越低越好 ↓") : "—",
+      dirStr: meta ? (registryDirection(mid, meta.higherBetter ? "maximize" : "minimize") === "minimize" ? "越低越好 ↓" : "越高越好 ↑") : "—",
       tool: "scoring_engine",
       chemMode: cand.uridine_chemistry || "m1psi",
       roleStr: "汇总指标",
@@ -2196,179 +1954,6 @@ function parseSseFramesFromText(chunkText, bufferState, onEvent) {
   }
 }
 
-// A 401 on the active agent route invalidates its authentication claim, not gateway liveness.
-// Capture the request context so a late denial cannot erase a newer check or credential change.
-function agentAuthObserver(path, origin, includeAuth) {
-  const generation = state.configGeneration;
-  const sequence = state.statusRequestSeq;
-  return status => {
-    if (status !== 401 || !includeAuth || !/^\/v1\/projects\/[^/]+\/(?:agent-chat(?:\/stream)?|agent-jobs\/[^/]+(?:\/(?:stream|events))?)$/.test(path) ||
-        generation !== state.configGeneration || sequence !== state.statusRequestSeq ||
-        origin !== normalizeOrigin(state.apiBase) || state.startupApiRejected) return;
-    state.statusRequestSeq += 1;
-    state.catalogRequestSeq += 1;
-    if (state.systemStatus) state.systemStatus = { ...state.systemStatus, caller_token_authenticated: false };
-    state.liveModelCatalog = null;
-    updateAgentAuthPill({ caller_token_authenticated: false });
-    syncModelTriggerButton();
-    if (state.modelPickerOpen) renderModelPickerPopover();
-  };
-}
-
-function disconnectRecoveryError(cause) {
-  const err = new Error("连接中断，未自动重发本次 Agent 请求。正在等待已提交任务的结果；请勿重复发送以免重复计费。");
-  err.status = 0;
-  err.code = "AGENT_DISCONNECTED";
-  err.cause = cause;
-  err.recoverable = true;
-  return err;
-}
-
-async function fetchProjectStateSnapshot(options = {}) {
-  const projectId = options.projectId || state.projectId;
-  try {
-    return await apiFetch(`/v1/projects/${projectId}/state`, {
-      method: "GET",
-      explicitProjectKey: options.explicitProjectKey || state.projectKey,
-      explicitApiBase: options.explicitApiBase || null,
-      includeAuth: true,
-    });
-  } catch (err) {
-    if (err && (err.status === 404 || err.status === 401 || err.status === 403)) return null;
-    throw err;
-  }
-}
-
-async function pollAgentJobResult(jobId, options = {}, onSseEvent = null) {
-  const projectId = options.projectId || state.projectId;
-  const jobPath = `/v1/projects/${projectId}/agent-jobs/${encodeURIComponent(jobId)}`;
-  const streamPath = `${jobPath}/stream`;
-  try {
-    const streamed = await streamExistingAgentJob(streamPath, options, onSseEvent);
-    if (streamed) return streamed;
-  } catch (err) {
-    if (err && Number(err.status) >= 400 && err.status !== 404 && err.status !== 405) throw err;
-  }
-  const pending = readPendingAgentJob() || {};
-  for (let attempt = 0; attempt < agentPollMaxAttempts(); attempt += 1) {
-    try {
-      const job = await apiFetch(jobPath, {
-        method: "GET",
-        explicitProjectKey: options.explicitProjectKey || state.projectKey,
-        explicitProvider: options.explicitProvider || null,
-        explicitApiBase: options.explicitApiBase || null,
-        includeAuth: true,
-      });
-      if (job && (job.result || job.assistant_reply || job.intent || job.status === "succeeded" || job.status === "completed")) {
-        return job.result && typeof job.result === "object" ? job.result : job;
-      }
-      if (job && (job.status === "failed" || job.status === "cancelled" || job.status === "error")) {
-        const err = new Error(job.detail || job.error || "Agent 任务失败");
-        err.status = Number(job.http_status) || 502;
-        err.detail = job.detail || job.error;
-        throw err;
-      }
-    } catch (err) {
-      if (err && err.status !== 404 && err.status !== 405) throw err;
-    }
-    const recovered = projectStateLooksComplete(await fetchProjectStateSnapshot(options), {
-      ...pending,
-      jobId,
-      clientRequestId: pending.clientRequestId || options.clientRequestId,
-    });
-    if (recovered) return recovered;
-    await sleepMs(agentPollIntervalMs());
-  }
-  throw disconnectRecoveryError();
-}
-
-async function streamExistingAgentJob(streamPath, options = {}, onSseEvent = null) {
-  const targetBase = normalizeOrigin(options.explicitApiBase || state.apiBase);
-  const reqHeaders = {
-    ...buildHeaders(streamPath, "GET", options.explicitProjectKey, true, options.explicitProvider || null, targetBase),
-    Accept: "text/event-stream",
-    "Cache-Control": "no-cache",
-  };
-  let resp;
-  try {
-    resp = await fetch(`${targetBase}${streamPath}`, { method: "GET", redirect: "error", headers: reqHeaders });
-  } catch {
-    return null;
-  }
-  if (!resp.ok || !String(resp.headers?.get?.("content-type") || "").includes("text/event-stream") || !resp.body) {
-    return null;
-  }
-  return readAgentSseBody(resp, onSseEvent, agentAuthObserver(streamPath, targetBase, true));
-}
-
-async function readAgentSseBody(resp, onSseEvent, observeAuth) {
-  const reader = resp.body.getReader();
-  const decoder = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8") : null;
-  const bufState = { buf: "" };
-  let finalResult = null;
-  let streamErr = null;
-  const dispatchFrame = (evName, payload) => {
-    if (evName === "result" || evName === "completed") {
-      finalResult = payload?.result && typeof payload.result === "object" ? payload.result : payload;
-    } else if (evName === "accepted" || evName === "job") {
-      if (payload && typeof payload === "object") {
-        const pending = readPendingAgentJob() || {};
-        persistPendingAgentJob({ ...pending, jobId: agentJobIdOf(payload) || pending.jobId, status: payload.status || "accepted" });
-      }
-    } else if (evName === "error") {
-      const err = new Error(payload?.detail || `HTTP ${payload?.status || 502}`);
-      err.status = Number(payload?.status) || 502;
-      err.detail = payload?.detail;
-      if (typeof observeAuth === "function") observeAuth(err.status);
-      streamErr = err;
-    } else if (typeof onSseEvent === "function") {
-      onSseEvent({ ...(payload || {}), type: payload?.type || evName });
-    }
-  };
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    const piece = decoder ? decoder.decode(value, { stream: true }) : String(value || "");
-    parseSseFramesFromText(piece, bufState, dispatchFrame);
-    if (streamErr) throw streamErr;
-  }
-  if (decoder) parseSseFramesFromText(decoder.decode(), bufState, dispatchFrame);
-  if (streamErr) throw streamErr;
-  return finalResult;
-}
-
-async function recoverAgentTurnAfterDisconnect(options = {}, cause = null) {
-  const pending = readPendingAgentJob();
-  if (pending?.jobId) {
-    try {
-      return await pollAgentJobResult(pending.jobId, options);
-    } catch (err) {
-      if (err && err.code !== "AGENT_DISCONNECTED") throw err;
-    }
-  }
-  for (let attempt = 0; attempt < agentPollMaxAttempts(); attempt += 1) {
-    const recovered = projectStateLooksComplete(await fetchProjectStateSnapshot(options), pending || options);
-    if (recovered) return recovered;
-    await sleepMs(agentPollIntervalMs());
-  }
-  throw disconnectRecoveryError(cause);
-}
-
-async function followAcceptedAgentJob(payload, options = {}, onSseEvent = null) {
-  const jobId = agentJobIdOf(payload);
-  if (!jobId) return payload;
-  const pending = readPendingAgentJob() || {};
-  persistPendingAgentJob({
-    ...pending,
-    jobId,
-    projectId: options.projectId || state.projectId,
-    status: payload.status || "accepted",
-  });
-  if (payload.result && typeof payload.result === "object") return payload.result;
-  if (payload.assistant_reply || payload.intent) return payload;
-  return pollAgentJobResult(jobId, { ...options, clientRequestId: pending.clientRequestId }, onSseEvent);
-}
-
 async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
   const {
     explicitProjectKey,
@@ -2389,15 +1974,6 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
     throw err;
   }
   const streamPath = jsonPath.endsWith("/agent-chat") ? `${jsonPath}/stream` : jsonPath;
-  const observeAuth = agentAuthObserver(streamPath, targetBase, includeAuth);
-  const recoverOpts = {
-    explicitProjectKey,
-    explicitProvider,
-    explicitApiBase,
-    projectId: state.projectId,
-    clientRequestId: options.clientRequestId || readPendingAgentJob()?.clientRequestId,
-  };
-  const startJsonFallback = () => apiFetch(jsonPath, options);
   const reqHeaders = {
     ...buildHeaders(streamPath, fetchOpts.method || "POST", explicitProjectKey, includeAuth, explicitProvider, targetBase),
     ...(options.headers || {}),
@@ -2413,31 +1989,15 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
       headers: reqHeaders,
     });
   } catch (netErr) {
-    return recoverAgentTurnAfterDisconnect(recoverOpts, netErr);
+    return apiFetch(jsonPath, options);
   }
 
   if (resp.status === 404 || resp.status === 405) {
-    // Stream route missing: this JSON POST is the first execution, not a retry.
-    const data = await startJsonFallback();
-    if (resp.status !== 202 && isAcceptedAgentJob(data) && agentJobIdOf(data)) {
-      return followAcceptedAgentJob(data, recoverOpts, onSseEvent);
-    }
-    return data;
+    return apiFetch(jsonPath, options);
   }
 
   const contentType = String(resp.headers?.get?.("content-type") || "").toLowerCase();
-  if (resp.status === 202) {
-    const text = await resp.text();
-    let data = null;
-    try {
-      data = text ? JSON.parse(text) : null;
-    } catch {
-      data = { detail: text };
-    }
-    return followAcceptedAgentJob(data || {}, recoverOpts, onSseEvent);
-  }
   if (!resp.ok) {
-    observeAuth(resp.status);
     const errText = await resp.text();
     let data = null;
     try {
@@ -2452,6 +2012,9 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
   }
 
   if (!contentType.includes("text/event-stream") || !resp.body || typeof resp.body.getReader !== "function") {
+    if (contentType.includes("text/event-stream")) {
+      return apiFetch(jsonPath, options);
+    }
     const text = await resp.text();
     let data = null;
     let jsonParseFailed = false;
@@ -2466,78 +2029,63 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
       err.status = resp.status;
       throw err;
     }
-    if (isAcceptedAgentJob(data) && agentJobIdOf(data)) {
-      return followAcceptedAgentJob(data, recoverOpts, onSseEvent);
-    }
     return data;
   }
 
+  const reader = resp.body.getReader();
+  const decoder = typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8") : null;
+  const bufState = { buf: "" };
   let finalResult = null;
+  let streamErr = null;
+
+  const dispatchFrame = (evName, payload) => {
+    if (evName === "result") {
+      finalResult = payload;
+    } else if (evName === "error") {
+      const err = new Error(payload?.detail || `HTTP ${payload?.status || 502}`);
+      err.status = Number(payload?.status) || 502;
+      err.detail = payload?.detail;
+      streamErr = err;
+    } else if (typeof onSseEvent === "function") {
+      onSseEvent({ ...(payload || {}), type: payload?.type || evName });
+    }
+  };
+
   try {
-    finalResult = await readAgentSseBody(resp, onSseEvent, observeAuth);
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const piece = decoder ? decoder.decode(value, { stream: true }) : String(value || "");
+      parseSseFramesFromText(piece, bufState, dispatchFrame);
+      if (streamErr) throw streamErr;
+    }
+    if (decoder) {
+      parseSseFramesFromText(decoder.decode(), bufState, dispatchFrame);
+    }
+    if (streamErr) throw streamErr;
   } catch (err) {
-    if (err && Number(err.status) >= 400) throw err;
-    if (!finalResult) return recoverAgentTurnAfterDisconnect(recoverOpts, err);
+    if (streamErr || (err && Number(err.status) >= 400)) throw err;
+    if (!finalResult) {
+      return apiFetch(jsonPath, options);
+    }
   }
 
-  if (finalResult) {
-    if (isAcceptedAgentJob(finalResult) && agentJobIdOf(finalResult) && !finalResult.assistant_reply && !finalResult.intent) {
-      return followAcceptedAgentJob(finalResult, recoverOpts, onSseEvent);
-    }
-    return finalResult;
-  }
-  return recoverAgentTurnAfterDisconnect(recoverOpts);
+  if (finalResult) return finalResult;
+  return apiFetch(jsonPath, options);
 }
 
 function getSupportedProviderList() {
   const base = ["deepseek", "openai", "kimi", "qwen", "gemini", "zai", "anthropic"];
-  const extras = Object.keys(state.supportedModels || {}).filter((p) =>
-    !base.includes(p) && (!isHkuTextProvider(p) || state.supportedModels[p]?.includes(HKU_TEXT_MODELS[p]))
-  );
-  // Keep an explicit choice during refresh without treating it as configured.
-  if (state.llmProvider && !base.includes(state.llmProvider) && !extras.includes(state.llmProvider) &&
-      (isHkuTextProvider(state.llmProvider) || state.llmProvider === state.restoredGatewayProvider)) {
-    extras.push(state.llmProvider);
-  }
+  const extras = Object.keys(state.supportedModels || {}).filter((p) => !base.includes(p));
   return [...base, ...extras];
 }
 
 function getModelsForProvider(provider) {
-  if (isHkuTextProvider(provider)) return [HKU_TEXT_MODELS[provider]];
   const curated = SUPPORTED_PROVIDER_MODELS[provider] || [];
   const runtime = (state.supportedModels && state.supportedModels[provider]) || [];
   const merged = Array.from(new Set([...runtime, ...curated]));
   if (merged.length) return merged;
-  const fallback = state.defaultModels[provider] || DEFAULT_PROVIDER_MODELS[provider];
-  return fallback ? [fallback] : [];
-}
-
-function syncGatewayProviderOptions(select, providers) {
-  if (!select?.options || typeof select.appendChild !== "function" || typeof document.createElement !== "function") return;
-  for (const option of Array.from(select.options)) {
-    if (option.dataset?.gatewayProvider && !providers.includes(option.value)) option.remove();
-  }
-  const present = new Set(Array.from(select.options, option => option.value));
-  for (const p of providers) {
-    if (present.has(p)) continue;
-    const opt = document.createElement("option");
-    opt.value = p;
-    opt.textContent = PROVIDER_DISPLAY_NAMES[p] || p;
-    if (opt.dataset) opt.dataset.gatewayProvider = "1";
-    select.appendChild(opt);
-  }
-}
-
-function syncGatewayKeyFields(provider) {
-  const fixed = isHkuTextProvider(provider);
-  for (const id of ["cfg-byo-key", "cfg-llm-custom-model"]) {
-    const input = document.getElementById(id);
-    if (!input) continue;
-    input.disabled = fixed;
-    if (fixed) input.value = "";
-  }
-  const hint = document.getElementById("cfg-hku-hint");
-  if (hint) hint.hidden = !fixed;
+  return [state.defaultModels[provider] || DEFAULT_PROVIDER_MODELS[provider] || "deepseek-flash"];
 }
 
 function syncModelOptions(provider, { skipOpenModal = false } = {}) {
@@ -2548,17 +2096,14 @@ function syncModelOptions(provider, { skipOpenModal = false } = {}) {
     Boolean(state.llmModel) &&
     isValidCustomModelId(state.llmModel) &&
     prov === state.llmProvider &&
-    !isHkuTextProvider(prov) &&
     Boolean(state.userChoseModel);
   const models =
     !baseModels.includes(state.llmModel) && keepCustom ? [...baseModels, state.llmModel] : baseModels;
   const fallback =
     (state.defaultModels && state.defaultModels[prov]) ||
     DEFAULT_PROVIDER_MODELS[prov] ||
-    models[0] || "";
-  if (isHkuTextProvider(prov)) {
-    state.llmModel = HKU_TEXT_MODELS[prov];
-  } else if (!models.includes(state.llmModel)) {
+    models[0];
+  if (!models.includes(state.llmModel)) {
     state.llmModel = fallback;
   }
   const dlgSettings = document.getElementById("modal-settings");
@@ -2609,11 +2154,7 @@ function syncModelOptions(provider, { skipOpenModal = false } = {}) {
 
   if (!(skipOpenModal && modalOpen)) {
     const cfgProv = document.getElementById("cfg-llm-provider");
-    if (!modalOpen) {
-      syncGatewayProviderOptions(cfgProv, providers);
-      if (cfgProv) cfgProv.value = prov;
-      syncGatewayKeyFields(prov);
-    }
+    if (cfgProv && !modalOpen) cfgProv.value = prov;
     const cfgSel = document.getElementById("cfg-llm-model");
     if (cfgSel) {
       if (typeof document.createElement === "function" && typeof cfgSel.replaceChildren === "function") {
@@ -2660,7 +2201,6 @@ function setModelPreference(modelName, { userInitiated = false, parseCompound = 
       }
     }
   }
-  if (isHkuTextProvider(prov)) cleaned = HKU_TEXT_MODELS[prov];
   const allowed = getModelsForProvider(prov);
   const isAllowed = allowed.includes(cleaned);
   const acceptCustom =
@@ -2671,7 +2211,7 @@ function setModelPreference(modelName, { userInitiated = false, parseCompound = 
   state.llmModel =
     (cleaned && (isAllowed || acceptCustom))
       ? cleaned
-      : (state.defaultModels[prov] || DEFAULT_PROVIDER_MODELS[prov] || allowed[0] || "");
+      : (state.defaultModels[prov] || DEFAULT_PROVIDER_MODELS[prov] || allowed[0]);
   if (userInitiated) {
     state.userChoseModel = true;
     state.pendingStoredModel = "";
@@ -2685,13 +2225,11 @@ function setModelPreference(modelName, { userInitiated = false, parseCompound = 
 function setProviderPreference(value, { userInitiated = false } = {}) {
   const select = document.getElementById("cfg-llm-provider");
   const provider = (value || "").trim().toLowerCase();
-  // The settings select originally contained only seven built-in vendors. It cannot
-  // decide whether an advertised provider is supported by the model picker.
-  const supported = getSupportedProviderList();
-  if (userInitiated && (!supported.includes(provider) ||
-      (provider === state.restoredGatewayProvider && !state.supportedModels[provider]?.length))) return false;
-  const restoring = !userInitiated && provider && provider === state.restoredGatewayProvider;
-  state.llmProvider = supported.includes(provider) || isHkuTextProvider(provider) || restoring ? provider : "deepseek";
+  const supported =
+    select && select.options
+      ? Array.from(select.options, (option) => option.value)
+      : Object.keys(DEFAULT_PROVIDER_MODELS);
+  state.llmProvider = supported.includes(provider) ? provider : "deepseek";
   state.byoKey = (state.byoKeys && state.byoKeys[state.llmProvider]) || "";
   if (select) select.value = state.llmProvider;
   if (userInitiated) {
@@ -2710,27 +2248,16 @@ function updateAgentAuthPill(statusPayload) {
   }
   const pill = document.getElementById("pill-agent-auth");
   if (!pill) return;
-  const activeModelName = state.llmModel || DEFAULT_PROVIDER_MODELS[state.llmProvider] || "等待模型目录";
-  const configured = serverProviderConfigured(state.llmProvider);
-  pill.className = "auth-pill mono muted";
-  if (state.restoredGatewayProvider && state.restoredGatewayProvider === state.llmProvider &&
-      !state.supportedModels[state.llmProvider]?.length) {
-    pill.textContent = "Agent: 请确认服务商";
-    pill.title = "已保留上次选择。当前网关未公布该服务商，发送已暂停。";
+  const activeModelName = state.llmModel || DEFAULT_PROVIDER_MODELS[state.llmProvider] || "deepseek-flash";
+  if (state.callerTokenAuthenticated) {
+    pill.className = "auth-pill mono ok";
+    pill.textContent = `Agent: ${activeModelName} ✓`;
   } else if (state.byoKey) {
     pill.className = "auth-pill mono ok";
     pill.textContent = `Agent: BYO ${activeModelName} ✓`;
-    pill.title = "已配置自带密钥，未验证模型推理";
-  } else if (state.callerTokenAuthenticated && configured) {
-    pill.className = "auth-pill mono ok";
-    pill.textContent = `Agent: ${activeModelName} ✓`;
-    pill.title = "网关已认证，服务商已配置。模型推理需另行验证";
-  } else if (state.callerTokenAuthenticated) {
-    pill.textContent = configured === false ? "Agent: 服务商未配置" : "Agent: 配置待确认";
-    pill.title = "网关已认证，尚未确认当前服务商可用";
   } else {
+    pill.className = "auth-pill mono muted";
     pill.textContent = "Agent: 配置密钥";
-    pill.title = state.gatewayOnline ? "当前请求未通过网关认证" : "尚未确认网关状态";
   }
 }
 
@@ -2789,7 +2316,6 @@ function openSettingsModal(focusToken = false) {
     cfgCustomMdl.value = state.llmModel && !presetList.includes(state.llmModel) ? state.llmModel : "";
   }
   if (cfgByo) cfgByo.value = (state.byoKeys && state.byoKeys[state.llmProvider]) || state.byoKey || "";
-  syncGatewayKeyFields(state.llmProvider);
   const dlgSettings = document.getElementById("modal-settings");
   if (dlgSettings && typeof dlgSettings.showModal === "function") {
     dlgSettings.showModal();
@@ -2884,23 +2410,11 @@ function initConfig() {
     safeStorageRemove("local", "mrnax_llm_model");
   }
   const cleanStoredProv = storedProv ? storedProv.trim().toLowerCase() : "";
-  // A saved HKU provider remains an explicit choice before the catalog is
-  // fetched, even when the model or the separate user-choice flag is missing.
-  // Retain the pair while the catalog loads. A stored name never authorizes a POST.
-  state.restoredGatewayProvider = "";
-  if (/^[a-z][a-z0-9_.-]{0,49}$/.test(cleanStoredProv) &&
-      !looksLikeCredentialClient(cleanStoredProv) && !(cleanStoredProv in Object.prototype) &&
-      !isHkuTextProvider(cleanStoredProv) && !Object.prototype.hasOwnProperty.call(DEFAULT_PROVIDER_MODELS, cleanStoredProv)) {
-    state.restoredGatewayProvider = cleanStoredProv;
-  }
-  const isKnownStoredProv = Boolean(
-    cleanStoredProv && (isHkuTextProvider(cleanStoredProv) || state.restoredGatewayProvider ||
-                        getSupportedProviderList().includes(cleanStoredProv))
-  );
+  const isKnownStoredProv = Boolean(cleanStoredProv && getSupportedProviderList().includes(cleanStoredProv));
   const isUntouchedLegacyDefault =
     (!cleanStoredProv || cleanStoredProv === "deepseek") &&
     (!storedModel || storedModel === "deepseek-flash");
-  state.pendingStoredModel = isHkuTextProvider(cleanStoredProv) ? "" : (storedModel || "");
+  state.pendingStoredModel = storedModel || "";
   state.userChoseModel =
     safeStorageGet("local", "mrnax_user_chose_model") === "1" ||
     Boolean((isKnownStoredProv && !isUntouchedLegacyDefault) || (storedModel && storedModel !== "deepseek-flash"));
@@ -2963,30 +2477,9 @@ function buildHeaders(
     const keyForProv =
       (creds.byoKeys && creds.byoKeys[prov]) ||
       (targetOrigin === normalizeOrigin(state.apiBase) && prov === state.llmProvider ? state.byoKey : "");
-    if (method === "POST" && /^\/v1\/projects\/[^/]+\/agent-chat(?:\/stream)?$/.test(path)) {
-      if (state.restoredGatewayProvider && prov === state.restoredGatewayProvider &&
-          (targetOrigin !== normalizeOrigin(state.apiBase) || !state.supportedModels[prov]?.length)) {
-        const err = new Error("当前网关尚未公布已保存的服务商。请刷新目录或明确改选，本次未发送。");
-        err.code = "PROVIDER_UNCONFIRMED";
-        throw err;
-      }
-      if (isHkuTextProvider(prov)) {
-        if (targetOrigin !== normalizeOrigin(state.apiBase) || !state.callerTokenAuthenticated ||
-            serverProviderConfigured(prov) !== true || !state.supportedModels[prov]?.includes(HKU_TEXT_MODELS[prov]) ||
-            keyForProv) {
-          const err = new Error("港大只读对话需要当前网关已认证且服务已启用。请勿在浏览器填写港大密钥，本次未发送。");
-          err.code = "HKU_TEXT_UNAVAILABLE";
-          throw err;
-        }
-      } else if (keyForProv) {
-        h["X-MRNAX-LLM-Key"] = keyForProv;
-        h["X-MRNAX-LLM-Provider"] = prov;
-      } else if (targetOrigin === normalizeOrigin(state.apiBase) && serverProviderConfigured(prov) === false) {
-        // Stop before fetch, including the JSON retry path. Other origins have independent status.
-        const err = new Error("该服务商未配置，本次未发送。请选择已配置的服务商或填写该服务商的 BYO Key。");
-        err.code = "PROVIDER_UNCONFIGURED";
-        throw err;
-      }
+    if (keyForProv && method === "POST" && /^\/v1\/projects\/[^/]+\/agent-chat(?:\/stream)?$/.test(path)) {
+      h["X-MRNAX-LLM-Key"] = keyForProv;
+      h["X-MRNAX-LLM-Provider"] = prov;
     }
   }
   return h;
@@ -3026,7 +2519,6 @@ async function apiFetch(path, options = {}) {
     err.status = 0;
     throw err;
   }
-  const observeAuth = agentAuthObserver(path, targetBase, includeAuth);
   const resp = await fetch(`${targetBase}${path}`, {
     redirect: "error",
     ...fetchOpts,
@@ -3035,7 +2527,6 @@ async function apiFetch(path, options = {}) {
       ...(options.headers || {}),
     },
   });
-  if (!resp.ok) observeAuth(resp.status);
   const text = await resp.text();
   let data = null;
   let jsonParseFailed = false;
@@ -3049,13 +2540,6 @@ async function apiFetch(path, options = {}) {
     const err = new Error(formatHttpErrorDetail(data, resp.status));
     err.status = resp.status;
     err.detail = data && data.detail;
-    throw err;
-  }
-  const statusType = path === "/v1/system/status" ? resp.headers?.get?.("Content-Type") : null;
-  if (path === "/v1/system/status" && (resp.status !== 200 ||
-      (statusType && !/^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i.test(statusType)))) {
-    const err = new Error("Unexpected gateway status response");
-    err.status = resp.status;
     throw err;
   }
   if (jsonParseFailed) {
@@ -3221,8 +2705,6 @@ function appendStreamCard(kind, metaLeft, metaRight, bodyHtml, attrs = null) {
   state.logCount += 1;
   const cntEl = document.getElementById("txt-log-count");
   if (cntEl) cntEl.textContent = String(state.logCount);
-  persistSessionChat();
-  persistSessionProject();
   return card;
 }
 
@@ -3304,13 +2786,15 @@ function resolveMetricAxes(candidates) {
     const detail = metadata.get(id);
     const catalog = METRIC_LABELS[id];
     const shortLabel = catalog?.shortLabel || String(id).replace(/_/g, " ");
-    const direction = detail.direction || (catalog && (catalog.higherBetter ? "maximize" : "minimize"));
+    const direction = registryDirection(id, detail.direction || (catalog && (catalog.higherBetter ? "maximize" : "minimize")));
+    const registry = contractMetricRegistry();
+    const higherBetter = registry && registry[id] ? Boolean(registry[id].higherBetter) : direction === "maximize";
     const arrow = { maximize: " ↑", minimize: " ↓" }[direction] || "";
     return {
       key: id,
       shortLabel,
       label: shortLabel + (detail.unit ? ` (${detail.unit})` : "") + arrow,
-      higherBetter: direction === "maximize",
+      higherBetter,
       fmt: (v) => Number(v).toFixed(catalog?.decimals ?? 3),
     };
   });
@@ -3356,7 +2840,7 @@ function renderParetoScatter() {
   if (!wrap) return;
 
   if (!state.candidates.length) {
-    wrap.innerHTML = `<div class="empty-hint mono">暂无候选数据</div>`;
+    wrap.innerHTML = `<div class="empty-hint mono">输入目标或选择科研模板运行后绘制二维帕累托前沿</div>`;
     if (titleEl) titleEl.textContent = "多目标权衡前沿";
     if (axisSel) axisSel.hidden = true;
     return;
@@ -3661,13 +3145,13 @@ function clearSelectedConstructUI() {
   const ruler = document.getElementById("ruler-row");
   if (ruler) ruler.innerHTML = "";
   const propWrap = document.getElementById("prop-track-wrap");
-  if (propWrap) propWrap.innerHTML = `<div class="empty-hint mono">暂无区段数据</div>`;
+  if (propWrap) propWrap.innerHTML = `<div class="empty-hint mono">生成后展示真实比例五段分子架构图谱</div>`;
   const segBar = document.getElementById("seg-bar");
   if (segBar) segBar.innerHTML = "";
   const arcBox = document.getElementById("structure-arc-svg-wrap");
-  if (arcBox) arcBox.innerHTML = `<div class="empty-hint mono">暂无配对概率数据</div>`;
+  if (arcBox) arcBox.innerHTML = `<div class="empty-hint mono">选择候选后绘制起始区碱基配对概率弧图</div>`;
   const trkBox = document.getElementById("structure-track-svg-wrap");
-  if (trkBox) trkBox.innerHTML = `<div class="empty-hint mono">暂无滑窗轨迹数据</div>`;
+  if (trkBox) trkBox.innerHTML = `<div class="empty-hint mono">选择候选后同步绘制全长滑窗多轴曲线与风险位点</div>`;
   const kpiStrip = document.getElementById("structure-kpi-strip");
   if (kpiStrip) kpiStrip.innerHTML = "";
   const srcBadge = document.getElementById("structure-source-badge");
@@ -3685,7 +3169,7 @@ function clearSelectedConstructUI() {
     modNote.textContent = "";
   }
   const segInsp = document.getElementById("seg-inspector");
-  if (segInsp) segInsp.textContent = "暂无序列数据";
+  if (segInsp) segInsp.textContent = "选择候选构建后自动对齐显示区段核苷酸与三联体密码子翻译轨";
   const expBox = document.getElementById("export-provenance-box");
   if (expBox) expBox.textContent = "尚未选择候选构建";
   const traceWrap = document.getElementById("cand-rule-trace-wrap");
@@ -3698,9 +3182,15 @@ function clearSelectedConstructUI() {
 function updateExportButtonLabels() {
   const gbBtn = document.getElementById("btn-dl-gb");
   const hasCand = Boolean(state.selectedBundleId && state.candidates.length);
+  const synthesisUnlocked =
+    typeof window !== "undefined" && window.MRNAX_WORKBENCH && typeof window.MRNAX_WORKBENCH.synthesisExportAllowed === "function"
+      ? window.MRNAX_WORKBENCH.synthesisExportAllowed()
+      : false;
   ["btn-dl-gb", "btn-dl-ivt", "btn-dl-dossier", "btn-dl-rna", "btn-dl-cds", "btn-dl-meta", "btn-analyze-structure"].forEach((id) => {
     const el = document.getElementById(id);
-    if (el) el.disabled = !hasCand;
+    if (!el) return;
+    if (id === "btn-dl-gb" || id === "btn-dl-ivt") el.disabled = !(hasCand && synthesisUnlocked);
+    else el.disabled = !hasCand;
   });
   const cmpBtn = document.getElementById("btn-compare-selected");
   if (cmpBtn) {
@@ -5437,59 +4927,20 @@ function applyTurnResult(res, userText, sequence, expectedRequestId = "") {
       switchCanvasTab("overview");
     }
   }
+  if (typeof window !== "undefined" && window.MRNAX_WORKBENCH) {
+    window.MRNAX_WORKBENCH.renderCompilerWorkbench(res);
+  }
   syncActionControlsDisabled();
   return true;
-}
-
-function isOnlineGatewayStatus(st) {
-  if (!st || typeof st !== "object" || Array.isArray(st)) return false;
-  if (typeof st.hostname !== "string" || !st.hostname.trim()) return false;
-  // Older gateways sent hostname and profile without an explicit status.
-  if (st.status === undefined) {
-    if (typeof st.default_profile !== "string" || !st.default_profile.trim()) return false;
-  } else if (st.status !== "online") return false;
-  if (st.uptime_seconds !== undefined &&
-      (!Number.isFinite(st.uptime_seconds) || st.uptime_seconds < 0)) return false;
-  if (st.gateway_token_required_for_server_llm !== undefined &&
-      typeof st.gateway_token_required_for_server_llm !== "boolean") return false;
-  const providers = st.server_llm_providers_ready;
-  if (providers !== undefined &&
-      (!Array.isArray(providers) || providers.some(p => typeof p !== "string"))) return false;
-  return st.caller_token_authenticated === undefined ||
-    typeof st.caller_token_authenticated === "boolean";
-}
-
-function resetGatewayCatalog() {
-  state.catalogRequestSeq += 1;
-  state.liveModelCatalog = null;
-  state.defaultModels = { ...DEFAULT_PROVIDER_MODELS };
-  state.supportedModels = Object.fromEntries(
-    Object.entries(SUPPORTED_PROVIDER_MODELS).map(([k, v]) => [k, [...v]])
-  );
-}
-
-function invalidateGatewayStatus(message, pending = false) {
-  state.gatewayOnline = false;
-  state.systemStatus = null;
-  state.callerTokenAuthenticated = false;
-  resetGatewayCatalog();
-  syncModelOptions(state.llmProvider, { skipOpenModal: true });
-  updateAgentAuthPill(null);
-  if (state.modelPickerOpen) renderModelPickerPopover();
-  const dot = document.getElementById("dot-gateway");
-  const txt = document.getElementById("txt-gateway");
-  if (dot) dot.className = pending ? "dot" : "dot err";
-  if (txt) txt.textContent = message;
-  const engine = document.getElementById("pill-engine");
-  if (engine) engine.textContent = "Engine: 待确认";
-  renderComputeTierCards(null);
 }
 
 async function refreshSystemStatus() {
   const dot = document.getElementById("dot-gateway");
   const txt = document.getElementById("txt-gateway");
   if (state.startupApiRejected) {
-    invalidateGatewayStatus("不可信网关参数已拦截");
+    state.gatewayOnline = false;
+    if (dot) dot.className = "dot err";
+    if (txt) txt.textContent = "不可信网关参数已拦截";
     return;
   }
   const reqGen = state.configGeneration;
@@ -5515,15 +4966,8 @@ async function refreshSystemStatus() {
     ) {
       return;
     }
-    if (!isOnlineGatewayStatus(st)) {
-      invalidateGatewayStatus("网关状态异常，请检查响应内容");
-      return;
-    }
-    // A status response starts a new catalog. Discard older entries even if the next fetch fails.
-    resetGatewayCatalog();
-    state.gatewayOnline = true;
+    state.gatewayOnline = Boolean(st && st.hostname);
     state.systemStatus = st;
-    state.callerTokenAuthenticated = st.caller_token_authenticated === true;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     const ms = Math.round(now - t0);
     if (dot) dot.className = "dot ok";
@@ -5589,7 +5033,6 @@ async function refreshSystemStatus() {
     }
     syncModelOptions(state.llmProvider, { skipOpenModal: true });
     updateAgentAuthPill(st);
-    if (state.modelPickerOpen) renderModelPickerPopover();
     if (st.caller_token_authenticated && !state.userChoseExecMode && state.activeVersion === 0) {
       setExecMode("llm_agent");
     }
@@ -5597,13 +5040,7 @@ async function refreshSystemStatus() {
       void loadLiveModelCatalog(false);
     }
 
-    // An optional preset failure is independent of the status and authentication checks.
-    let presets;
-    try {
-      presets = await apiFetch("/v1/presets", { includeAuth: false, explicitApiBase: reqOrigin });
-    } catch {
-      presets = null;
-    }
+    const presets = await apiFetch("/v1/presets", { includeAuth: false, explicitApiBase: reqOrigin });
     if (
       reqGen !== state.configGeneration ||
       reqSeq !== state.statusRequestSeq ||
@@ -5612,11 +5049,7 @@ async function refreshSystemStatus() {
     ) {
       return;
     }
-    if (!presets || typeof presets !== "object" || Array.isArray(presets)) {
-      if (txt) txt.textContent += " · 预设暂不可用";
-      return;
-    }
-    if (presets.egfp_reporter && presets.egfp_reporter.protein_sequence) {
+    if (presets && presets.egfp_reporter && presets.egfp_reporter.protein_sequence) {
       state.presets = presets;
       const inputProt = document.getElementById("input-protein");
       if (inputProt && !inputProt.value.trim()) {
@@ -5638,7 +5071,11 @@ async function refreshSystemStatus() {
     ) {
       return;
     }
-    invalidateGatewayStatus(err.status ? `网关状态检查失败 (HTTP ${err.status})` : "网关状态检查失败");
+    state.gatewayOnline = false;
+    state.systemStatus = null;
+    if (dot) dot.className = "dot err";
+    if (txt) txt.textContent = `离线 (${err.message})`;
+    renderComputeTierCards(null);
   }
 }
 
@@ -5749,11 +5186,9 @@ function beginBusyIndicator(modeLabel, reqEpoch, requestId = "") {
 function surfaceTurnError(err, retryContext) {
   state.lastFailedTurn = retryContext || null;
   const isAuthErr = Boolean(err && err.status === 401);
-  const disconnected = err?.code === "AGENT_DISCONNECTED";
-  const notSent = err?.code === "PROVIDER_UNCONFIGURED";
   const badgeOut = document.getElementById("badge-outcome");
   if (badgeOut) {
-    badgeOut.textContent = notSent ? "未发送" : disconnected ? "等待结果" : isAuthErr ? "AUTH REQUIRED" : "ERROR";
+    badgeOut.textContent = isAuthErr ? "AUTH REQUIRED" : "ERROR";
     badgeOut.className = "badge mono warn";
   }
 
@@ -5776,9 +5211,9 @@ function surfaceTurnError(err, retryContext) {
       `;
     } else {
       banner.innerHTML = `
-        <strong>${notSent ? "服务商未配置" : disconnected ? "连接中断，未自动重发" : "请求失败"}</strong> <code>${escapeHtml((err && err.message) || "Unknown error")}</code>
+        <strong>请求失败：</strong><code>${escapeHtml((err && err.message) || "Unknown error")}</code>
         <div class="banner-actions">
-          ${retryContext ? `<button type="button" class="btn-primary btn-compact" data-action="retry-last">${disconnected ? "继续等待结果" : "重试"}</button>` : ""}
+          ${retryContext ? '<button type="button" class="btn-primary btn-compact" data-action="retry-last">重试</button>' : ""}
           <button type="button" class="btn-ghost" data-action="open-auth">检查网关与密钥</button>
         </div>
       `;
@@ -5787,8 +5222,8 @@ function surfaceTurnError(err, retryContext) {
 
   appendStreamCard(
     "err",
-    notSent ? "服务商未配置" : disconnected ? "连接中断" : isAuthErr ? "Agent 鉴权拦截 (401)" : "请求异常",
-    notSent ? "未发送" : disconnected ? "未重发" : isAuthErr ? "HTTP 401" : `HTTP ${(err && err.status) || "ERR"}`,
+    isAuthErr ? "Agent 鉴权拦截 (401)" : "请求异常",
+    isAuthErr ? "HTTP 401" : `HTTP ${(err && err.status) || "ERR"}`,
     isAuthErr
       ? "未提供有效 Access Token 或 BYO API Key。请点击上方横幅配置密钥，或一键切回确定性状态机立即运行。"
       : escapeHtml((err && err.message) || "请求异常")
@@ -6027,44 +5462,7 @@ function handleLocalReadOnlyDeterministicResponse(utterance) {
   return true;
 }
 
-async function resumePendingAgentJob() {
-  const pending = readPendingAgentJob();
-  if (!pending || pending.projectId !== state.projectId || state.inFlight) return false;
-  const sequence = ++state.turnSequence;
-  const reqEpoch = state.sessionEpoch;
-  const stopBusy = beginBusyIndicator("正在恢复未完成的 Agent 任务…", reqEpoch, pending.clientRequestId || "");
-  try {
-    const recovered = await recoverAgentTurnAfterDisconnect({
-      projectId: pending.projectId,
-      explicitProjectKey: pending.projectKey || state.projectKey,
-      clientRequestId: pending.clientRequestId,
-    });
-    if (reqEpoch !== state.sessionEpoch) return false;
-    if (applyTurnResult(recovered, pending.utterance || "", sequence, pending.clientRequestId || "")) {
-      persistPendingAgentJob(null);
-      return true;
-    }
-    return false;
-  } catch (err) {
-    if (reqEpoch === state.sessionEpoch) {
-      surfaceTurnError(err, {
-        kind: "refine",
-        utterance: pending.utterance || "",
-        clientRequestId: pending.clientRequestId,
-        replayRequest: null,
-      });
-    }
-    return false;
-  } finally {
-    stopBusy();
-  }
-}
-
 async function replayExactRequest(retryCtx) {
-  const pending = readPendingAgentJob();
-  if (pending && pending.projectId === state.projectId) {
-    return resumePendingAgentJob();
-  }
   const reqSpec = retryCtx && retryCtx.replayRequest;
   if (!reqSpec) {
     if (retryCtx && retryCtx.kind === "refine") {
@@ -6157,9 +5555,7 @@ function updateLiveGlassTelemetry(ev, reqEpoch, expectedRequestId = "") {
   const bucket = state.telemetryByReqId[targetReqId];
   const evType = ev.type || "";
   if (evType === "turn_start") {
-    bucket.phaseLabel = isHkuTextProvider(ev.provider)
-      ? `${ev.model || state.llmModel} 正在处理只读文本…`
-      : `${ev.model || state.llmModel} 已接入，正在解析任务并规划工具链...`;
+    bucket.phaseLabel = `${ev.model || state.llmModel} 已接入，正在解析任务并规划工具链...`;
   } else if (evType === "llm_round_start") {
     bucket.phaseLabel = ev.label || `第 ${ev.round || 1} 轮 Agent 规划与推理...`;
   } else if (evType === "thinking" && ev.text) {
@@ -6345,7 +5741,7 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
   const reqPath = isAgent ? `/v1/projects/${reqProjectId}/agent-chat` : `/v1/projects/${reqProjectId}/turn`;
   const reqProvider = isAgent ? state.llmProvider : null;
   const reqModel = isAgent ? state.llmModel : null;
-  const reqHeaders = { "X-MRNAX-Idempotency-Key": clientRequestId };
+  const reqHeaders = isAgent ? {} : { "X-MRNAX-Idempotency-Key": clientRequestId };
   const turnBodyObj = {
     mode: "initial",
     user_utterance: utterance,
@@ -6362,6 +5758,8 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
     ),
     modality: effModality,
     scaffold_id: effScaffold,
+    poly_a_mode: typeof window !== "undefined" && window.MRNAX_WORKBENCH ? window.MRNAX_WORKBENCH.polyAWireMode() : null,
+    apply_stage0_fixes: typeof window !== "undefined" && window.MRNAX_WORKBENCH ? window.MRNAX_WORKBENCH.applyStage0FixesEnabled() : false,
   };
   if (usePrefilledDefaultForDet && effAccession && (extraChains.length || state.proteinAccession)) {
     turnBodyObj.accession_or_source = effAccession;
@@ -6379,9 +5777,13 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
       compliance_track: effProf,
       modality: effModality,
     };
-    if (meta.readOnlyExplanation || isHkuTextProvider(reqProvider)) bodyObj.read_only = true;
+    if (meta.readOnlyExplanation) bodyObj.read_only = true;
     if (effScaffold) bodyObj.scaffold_id = effScaffold;
-    attachStructuredProteinFields(bodyObj);
+    if (shouldAttachSeq && prot) {
+      bodyObj.protein_sequence = prot;
+      if (extraChains.length) bodyObj.additional_protein_sequences = extraChains;
+      if (effAccession) bodyObj.accession_or_source = effAccession;
+    }
   } else {
     bodyObj = turnBodyObj;
   }
@@ -6411,7 +5813,7 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
   state.liveSteps = [];
   state.liveReasoning = [];
   state.livePhaseLabel = isAgent
-    ? (isHkuTextProvider(reqProvider) ? `${reqModel} 正在处理只读文本…` : `${state.llmModel} 已接收指令，准备调动证据检索与计算引擎...`)
+    ? `${state.llmModel} 已接收指令，准备调动证据检索与计算引擎...`
     : "确定性引擎正在编译与筛选 mRNA 构建...";
   if (isAgent) {
     switchCanvasTab("monitor");
@@ -6426,7 +5828,7 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
 
   const stopBusy = beginBusyIndicator(
     isAgent
-      ? (isHkuTextProvider(reqProvider) ? `${reqModel} 正在处理只读文本…` : `${state.llmModel} 正在分析指令并调用工具…`)
+      ? `${state.llmModel} 正在分析指令并调用工具…`
       : "确定性引擎正在生成与筛选序列…",
     reqEpoch,
     clientRequestId
@@ -6440,19 +5842,7 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
       explicitApiBase: apiBaseSnapshot,
       headers: reqHeaders,
       body: JSON.stringify(bodyObj),
-      clientRequestId,
     };
-    if (isAgent) {
-      persistPendingAgentJob({
-        projectId: reqProjectId,
-        projectKey: reqProjectKey,
-        clientRequestId,
-        path: reqPath,
-        startedAt: Date.now(),
-        historyLen: null,
-        intentCount: state.intentHistory.length,
-      });
-    }
     const res = isAgent
       ? await streamAgentChatTurn(reqPath, fetchOpts, (sseEv) =>
           updateLiveGlassTelemetry(sseEv, reqEpoch, clientRequestId)
@@ -6460,7 +5850,6 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
       : await apiFetch(reqPath, fetchOpts);
     if (reqEpoch !== state.sessionEpoch || reqProjectId !== state.projectId) return false;
     if (applyTurnResult(res, utterance, sequence, clientRequestId)) {
-      persistPendingAgentJob(null);
       if (draftEl && draftText) {
         clearSubmittedFieldIfUnchanged(draftEl, draftText, reqEpoch);
       }
@@ -6533,7 +5922,7 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
   const reqPath = isAgent ? `/v1/projects/${reqProjectId}/agent-chat` : `/v1/projects/${reqProjectId}/turn`;
   const reqProvider = isAgent ? state.llmProvider : null;
   const reqModel = isAgent ? state.llmModel : null;
-  const reqHeaders = { "X-MRNAX-Idempotency-Key": clientRequestId };
+  const reqHeaders = isAgent ? {} : { "X-MRNAX-Idempotency-Key": clientRequestId };
   let bodyObj;
   if (isAgent) {
     const profSel = (meta.complianceTrack || document.getElementById("sel-profile")?.value || "").trim();
@@ -6545,11 +5934,10 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
       model: reqModel,
       client_request_id: clientRequestId,
     };
-    if (meta.readOnlyExplanation || isHkuTextProvider(reqProvider)) bodyObj.read_only = true;
+    if (meta.readOnlyExplanation) bodyObj.read_only = true;
     if (profSel) bodyObj.compliance_track = profSel;
     if (modSel) bodyObj.modality = modSel;
     if (scafSel) bodyObj.scaffold_id = scafSel;
-    attachStructuredProteinFields(bodyObj);
   } else {
     bodyObj = effectiveOverride || {
       mode: "refine",
@@ -6583,7 +5971,7 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
   state.liveSteps = [];
   state.liveReasoning = [];
   state.livePhaseLabel = isAgent
-    ? (isHkuTextProvider(reqProvider) ? `${reqModel} 正在处理只读文本…` : `${state.llmModel} 正在处理追问、检索与微调规划...`)
+    ? `${state.llmModel} 正在处理追问、检索与微调规划...`
     : "确定性引擎正在应用增量微调...";
   if (isAgent) {
     switchCanvasTab("monitor");
@@ -6598,7 +5986,7 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
 
   const stopBusy = beginBusyIndicator(
     isAgent
-      ? (isHkuTextProvider(reqProvider) ? `${reqModel} 正在处理只读文本…` : `${state.llmModel} 正在处理多轮追问/微调…`)
+      ? `${state.llmModel} 正在处理多轮追问/微调…`
       : "确定性引擎正在应用增量微调…",
     reqEpoch,
     clientRequestId
@@ -6612,18 +6000,7 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
       explicitApiBase: apiBaseSnapshot,
       headers: reqHeaders,
       body: JSON.stringify(bodyObj),
-      clientRequestId,
     };
-    if (isAgent) {
-      persistPendingAgentJob({
-        projectId: reqProjectId,
-        projectKey: reqProjectKey,
-        clientRequestId,
-        path: reqPath,
-        startedAt: Date.now(),
-        intentCount: state.intentHistory.length,
-      });
-    }
     const res = isAgent
       ? await streamAgentChatTurn(reqPath, fetchOpts, (sseEv) =>
           updateLiveGlassTelemetry(sseEv, reqEpoch, clientRequestId)
@@ -6631,7 +6008,6 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
       : await apiFetch(reqPath, fetchOpts);
     if (reqEpoch !== state.sessionEpoch || reqProjectId !== state.projectId) return false;
     if (applyTurnResult(res, utterance, sequence, clientRequestId)) {
-      persistPendingAgentJob(null);
       if (!effectiveOverride && draftEl && draftText) {
         clearSubmittedFieldIfUnchanged(draftEl, draftText, reqEpoch);
       }
@@ -6656,12 +6032,6 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
   } finally {
     stopBusy();
   }
-}
-
-// The Enter that accepts an IME candidate belongs to the input method.
-// Some browsers clear isComposing before keydown but still expose keyCode 229.
-function shouldSubmitChatEnter(event) {
-  return event.key === "Enter" && !event.isComposing && event.keyCode !== 229;
 }
 
 async function submitComposerText(sourceEl) {
@@ -6689,6 +6059,16 @@ function triggerTextBlobDownload(content, downloadName, mimeType = "text/plain;c
 }
 
 async function downloadExportFile(filename) {
+  if (
+    (filename === "construct.gb" || filename === "ivt_order.csv") &&
+    typeof window !== "undefined" &&
+    window.MRNAX_WORKBENCH &&
+    typeof window.MRNAX_WORKBENCH.synthesisExportAllowed === "function" &&
+    !window.MRNAX_WORKBENCH.synthesisExportAllowed()
+  ) {
+    showExportActionError("GenBank", new Error("Synthesis export is fail-closed until the selected candidate has a bound AuditVerdict PASS"));
+    return;
+  }
   const bid = state.selectedBundleId;
   const projId = state.projectId;
   const revNum = state.activeVersion;
@@ -6727,6 +6107,15 @@ function showExportActionError(label, err) {
 }
 
 async function downloadIvtSynthesisOrder() {
+  if (
+    typeof window !== "undefined" &&
+    window.MRNAX_WORKBENCH &&
+    typeof window.MRNAX_WORKBENCH.synthesisExportAllowed === "function" &&
+    !window.MRNAX_WORKBENCH.synthesisExportAllowed()
+  ) {
+    showExportActionError("IVT 下单表", new Error("Synthesis export is fail-closed until the selected candidate has a bound AuditVerdict PASS"));
+    return false;
+  }
   const cand = state.candidates.find((c) => c.bundle_id === state.selectedBundleId);
   if (!cand) return false;
   const bid = cand.bundle_id;
@@ -8545,7 +7934,7 @@ async function runAutomatedBrowserSelfTest() {
       name: "1. 7×24 控制面健康与热力学/洁净内核就绪核验",
       fn: async () => {
         const s = await apiFetch("/v1/system/status", { includeAuth: false });
-        if (!isOnlineGatewayStatus(s)) throw new Error("网关状态无效");
+        if (!s.hostname) throw new Error("网关响应不完整");
         return `${s.hostname} · profile=${s.default_profile}`;
       },
     },
@@ -8699,9 +8088,6 @@ function resetProjectWorkspaceState({ silent = false } = {}) {
   state.inFlight = false;
   state.projectId = `proj_${Math.random().toString(36).slice(2, 8)}`;
   state.projectKey = mintProjectKey();
-  persistPendingAgentJob(null);
-  safeStorageRemove("session", SESSION_CHAT_STORE_KEY);
-  persistSessionProject();
   state.intentHistory = [];
   state.completedRevisions = [];
   state.activeVersion = 0;
@@ -8831,11 +8217,6 @@ function saveSettingsFromModal() {
     return false;
   }
   const chosenModel = customModelRaw || (document.getElementById("cfg-llm-model")?.value || "").trim();
-  if (isHkuTextProvider(chosenProvider) && (chosenModel !== HKU_TEXT_MODELS[chosenProvider] ||
-      document.getElementById("cfg-byo-key")?.value?.trim())) {
-    setSettingsModalError("港大只读对话使用固定模型与网关凭据，不接受自定义模型或浏览器密钥。");
-    return false;
-  }
   if (chosenModel && !isValidCustomModelId(chosenModel)) {
     setSettingsModalError("所选模型 ID 不合法，请重新选择或清空自定义输入。");
     return false;
@@ -8913,10 +8294,17 @@ function saveSettingsFromModal() {
     (state.accessToken !== prevAccessToken || JSON.stringify(state.byoKeys || {}) !== prevByoJson);
 
   if (originChanged || credsChangedSameOrigin) {
-    invalidateGatewayStatus("正在核对网关…", true);
+    state.liveModelCatalog = null;
+    state.defaultModels = { ...DEFAULT_PROVIDER_MODELS };
+    state.supportedModels = Object.fromEntries(
+      Object.entries(SUPPORTED_PROVIDER_MODELS).map(([k, v]) => [k, [...v]])
+    );
+    syncModelOptions(state.llmProvider);
+    if (state.modelPickerOpen) renderModelPickerPopover();
   }
 
   if (originChanged) {
+    state.systemStatus = null;
     state.rulesRequestSeq = (state.rulesRequestSeq || 0) + 1;
     state.rulesCache = null;
     state.dataHubCache = null;
@@ -9036,7 +8424,13 @@ function wireEvents() {
         state.configGeneration += 1;
         state.accessToken = tok;
         syncCurrentOriginCredentialsToMap(state.apiBase);
-        invalidateGatewayStatus("正在核对网关…", true);
+        state.liveModelCatalog = null;
+        state.defaultModels = { ...DEFAULT_PROVIDER_MODELS };
+        state.supportedModels = Object.fromEntries(
+          Object.entries(SUPPORTED_PROVIDER_MODELS).map(([k, v]) => [k, [...v]])
+        );
+        syncModelOptions(state.llmProvider);
+        if (state.modelPickerOpen) renderModelPickerPopover();
         const cfgToken = document.getElementById("cfg-access-token");
         if (cfgToken) cfgToken.value = tok;
         setExecMode("llm_agent");
@@ -9106,7 +8500,7 @@ function wireEvents() {
     }
     const prov = (e.target.value || "deepseek").trim().toLowerCase();
     state.modalDraftProvider = prov;
-    const models = getModelsForProvider(prov);
+    const models = state.supportedModels[prov] || SUPPORTED_PROVIDER_MODELS[prov] || [DEFAULT_PROVIDER_MODELS[prov]];
     const cfgModel = document.getElementById("cfg-llm-model");
     if (cfgModel && typeof cfgModel.replaceChildren === "function" && typeof document.createElement === "function") {
       cfgModel.replaceChildren();
@@ -9124,7 +8518,6 @@ function wireEvents() {
     if (cfgByo) {
       cfgByo.value = (state.modalDraftByoKeys && state.modalDraftByoKeys[prov]) || "";
     }
-    syncGatewayKeyFields(prov);
   });
 
   // v3.0 Canvas Tabs, Searchable Model Picker, Custom Model ID, Metrics Ask & Candidate Ask
@@ -9146,13 +8539,6 @@ function wireEvents() {
     e?.stopPropagation?.();
     toggleModelPickerPopover();
   });
-  if (typeof window.addEventListener === "function") {
-    const repositionPicker = () => {
-      if (state.modelPickerOpen) positionModelPickerPopover();
-    };
-    window.addEventListener("resize", repositionPicker);
-    window.addEventListener("scroll", repositionPicker, true);
-  }
   if (typeof document.addEventListener === "function") {
     document.addEventListener("click", (e) => {
       if (state.modelPickerOpen && e && e.target && typeof e.target.closest === "function") {
@@ -9189,10 +8575,7 @@ function wireEvents() {
       errEl.hidden = true;
       errEl.textContent = "";
     }
-    if (setProviderPreference(prov, { userInitiated: true }) === false) {
-      renderModelPickerPopover();
-      return;
-    }
+    setProviderPreference(prov, { userInitiated: true });
     setModelPreference(mdl, { userInitiated: true, parseCompound: false });
     toggleModelPickerPopover(false);
   });
@@ -9200,7 +8583,7 @@ function wireEvents() {
     const provEl = document.getElementById("model-picker-custom-provider");
     const idEl = document.getElementById("model-picker-custom-id");
     const errEl = document.getElementById("model-picker-err");
-    const prov = String(provEl ? provEl.value : state.llmProvider || "").trim().toLowerCase();
+    const prov = (provEl?.value || state.llmProvider || "openai").trim().toLowerCase();
     const customId = (idEl?.value || "").trim();
     if (!isValidCustomModelId(customId)) {
       if (errEl) {
@@ -9212,25 +8595,18 @@ function wireEvents() {
       if (idEl && typeof idEl.focus === "function") idEl.focus();
       return;
     }
-    // Reject an absent, stale or fixed provider before changing any model.
-    if (!prov || isHkuTextProvider(prov) || setProviderPreference(prov, { userInitiated: true }) === false) {
-      if (errEl) {
-        errEl.hidden = false;
-        errEl.textContent = "请先选择可使用自定义模型的服务商。港大只读对话使用固定模型，当前选择未改变。";
-      }
-      return;
-    }
     if (errEl) {
       errEl.hidden = true;
       errEl.textContent = "";
     }
+    setProviderPreference(prov, { userInitiated: true });
     setModelPreference(customId, { userInitiated: true, parseCompound: false });
     if (idEl) idEl.value = "";
     toggleModelPickerPopover(false);
   };
   document.getElementById("btn-model-picker-apply")?.addEventListener("click", applyCustomPickerModel);
   document.getElementById("model-picker-custom-id")?.addEventListener("keydown", (e) => {
-    if (shouldSubmitChatEnter(e)) {
+    if (e.key === "Enter") {
       e.preventDefault();
       applyCustomPickerModel();
     }
@@ -9741,7 +9117,7 @@ function wireEvents() {
     submitComposerText(document.getElementById("input-utterance"));
   });
   document.getElementById("input-utterance")?.addEventListener("keydown", (e) => {
-    if (shouldSubmitChatEnter(e) && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       submitComposerText(document.getElementById("input-utterance"));
     }
@@ -9751,7 +9127,7 @@ function wireEvents() {
     submitComposerText(document.getElementById("agent-rail-input"));
   });
   document.getElementById("agent-rail-input")?.addEventListener("keydown", (e) => {
-    if (shouldSubmitChatEnter(e) && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       submitComposerText(document.getElementById("agent-rail-input"));
     }
@@ -9865,7 +9241,7 @@ function wireEvents() {
   };
   document.getElementById("btn-global-agent-send")?.addEventListener("click", submitGlobalAgentBar);
   document.getElementById("global-agent-input")?.addEventListener("keydown", (e) => {
-    if (shouldSubmitChatEnter(e)) {
+    if (e.key === "Enter") {
       e.preventDefault();
       submitGlobalAgentBar();
     }
@@ -10057,9 +9433,12 @@ function wireEvents() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  applyContractMetricRegistry();
+  if (typeof window !== "undefined") {
+    window.state = state;
+    window.addEventListener("mrnax-contracts-ready", applyContractMetricRegistry);
+  }
   initConfig();
-  restoreSessionProject();
-  persistSessionProject();
   setStudioState("empty");
   switchCanvasTab("overview");
   switchDataHubSubtab("apis");
@@ -10075,7 +9454,5 @@ document.addEventListener("DOMContentLoaded", () => {
     state.userEditedProtein = false;
   }
   updateProteinBadge();
-  restoreSessionChat();
   refreshSystemStatus();
-  resumePendingAgentJob();
 });
