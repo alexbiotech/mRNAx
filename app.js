@@ -9,14 +9,12 @@ const FALLBACK_WT_GFP_P42212 =
 const FALLBACK_HEPO =
   "MGVHECPAWLWLLLSLLSLPLGLPVLGAPPRLICDSRVLERYLLEAKEAENITTGCAEHCSLNENITVPDTKVNFYAWKRMEVGQQAVEVWQGLALLSEAVLRGQALLVNSSQPWEPLQLHVDKAVSGLRSLTTLLRALGAQKEAISPPDAASAAPLRTITADTFRKLFRVYSNFLRGKLKLYTGEACRTGDR";
 const FALLBACK_DLL3_CD3 = {
-  name: "DLL3×CD3 Dual-Chain Bispecific (Non-Proprietary Synthetic Igκ Scaffolds)",
-  primary_chain_id: "anti_dll3_vh_scaffold",
+  name: "DLL3×CD3 Tandem scFv BiTE (Human Igκ-Leadered Non-Proprietary Demo)",
+  primary_chain_id: "dll3_cd3_tandem_scfv_bite",
   primary_protein_sequence:
-    "METDTLLLWVLLLWVPGSTGQVQLVQSGAEVKKPGASVKVSCKASGYTFTGYYMHWVRQAPGQGLEWMGWINPNSGGTNYAQKFQGRVTMTRDTSISTAYMELSRLRSDDTAVYYCAR",
-  additional_protein_sequences: [
-    "METDTLLLWVLLLWVPGSTGDIQMTQSPSSLSASVGDRVTITCRASQSISSYLNWYQQKPGKAPKLLIYAASSLQSGVPSRFSGSGSGTDFTLTISSLQPEDFATYYCQQSYSTPLTF",
-  ],
-  accession_or_source: "SYNTHETIC_NON_PROPRIETARY_DLL3_CD3_DUAL_CHAIN_DEMO_V1",
+    "MDMRVPAQLLGLLLLWLRGARCQVQLVQSGAEVKKPGASVKVSCKASGYTFTGYYMHWVRQAPGQGLEWMGWINPNSGGTNYAQKFQGRVTMTRDTSISTAYMELSRLRSDDTAVYYCARGGYFDYWGQGTLVTVSSGGGGSGGGGSGGGGSDIQMTQSPSSLSASVGDRVTITCRASQSISSYLNWYQQKPGKAPKLLIYAASSLQSGVPSRFSGSGSGTDFTLTISSLQPEDFATYYCQQSYSTPLTFGGGTKVEIKGGGGSEVQLVESGGGLVQPGGSLRLSCAASGFTFSSYAMSWVRQAPGKGLEWVSAISGSGGSTYYADSVKGRFTISRDNSKNTLYLQMNSLRAEDTAVYYCAKDRYFDYWGQGTLVTVSSGGGGSGGGGSGGGGSDIQMTQSPSSLSASVGDRVTITCRASQGISSWLAWYQQKPGKAPKLLIYAASSLQSGVPSRFSGSGSGTDFTLTISSLQPEDFATYYCQQANSFPYTFGGGTKVEIK",
+  additional_protein_sequences: [],
+  accession_or_source: "SYNTHETIC_NON_PROPRIETARY_DLL3_CD3_TANDEM_SCFV_BITE_DEMO_V2",
 };
 
 const PROVIDER_DISPLAY_NAMES = {
@@ -685,6 +683,10 @@ const state = {
   statusRequestSeq: 0,
   connectorRequestSeq: 0,
   sessionEpoch: 1,
+  runEpoch: 0,
+  runAbortController: null,
+  activeSpeechRecognition: null,
+  submittedPrompt: "",
   proposalDraftRevision: 0,
   turnSequence: 0,
   appliedTurnSequence: 0,
@@ -724,7 +726,18 @@ const state = {
   pendingStoredModel: "",
   activeRequestCount: 0,
   inFlight: false,
+  composerSubmitLock: false,
+  composerComposing: false,
+  pendingCatalogPair: null,
+  catalogHealthy: false,
+  catalogLoadAttempted: false,
+  statusRequestSucceeded: false,
+  statusRequestAttempted: false,
+  attachments: [],
+  feedbackDraft: "",
+  activeJobId: "",
   lastFailedTurn: null,
+  designRunIssuedRequest: false,
   projectId: `proj_${Math.random().toString(36).slice(2, 8)}`,
   projectKey: mintProjectKey(),
   entryMode: "protein_only",
@@ -1142,9 +1155,22 @@ function safeStorageSet(storeName, key, val) {
   try {
     const store = storeName === "session" ? globalThis.sessionStorage : globalThis.localStorage;
     if (store) store.setItem(key, val);
-  } catch {
-    // ignore storage errors in restricted contexts
+    return true;
+  } catch (err) {
+    const name = String((err && err.name) || "");
+    if (name === "QuotaExceededError" || name === "NS_ERROR_DOM_QUOTA_REACHED" || /quota|storage/i.test(String(err && err.message))) {
+      showStorageWriteWarning(err);
+    }
+    return false;
   }
+}
+
+function showStorageWriteWarning(err) {
+  const banner = document.getElementById("banner-storage") || document.getElementById("banner-notes");
+  if (!banner) return;
+  banner.hidden = false;
+  banner.className = "notice-banner warn";
+  banner.textContent = `Draft could not be saved to session storage (${(err && err.name) || "storage blocked"}). Your current text is still editable.`;
 }
 
 function safeStorageRemove(storeName, key) {
@@ -1317,6 +1343,11 @@ function syncTrackButtons(trackValue) {
   updateSetupSummary();
 }
 
+function applyDefaultComplianceTrack(profile) {
+  const next = profile === "research_max" ? "research_max" : "commercial_clean";
+  syncTrackButtons(next);
+}
+
 function setEntryMode(mode) {
   const normalized = mode === "with_r" ? "with_r" : "protein_only";
   state.entryMode = normalized;
@@ -1351,9 +1382,64 @@ function setExecMode(mode, { userInitiated = false } = {}) {
   if (!state.inFlight) {
     const btnSend = document.getElementById("btn-send-turn");
     if (btnSend) {
-      btnSend.textContent = normalized === "llm_agent" ? "发送给 Agent ↵" : "编译生成 ↵";
+      btnSend.textContent = "Design";
     }
   }
+}
+
+function unlockComposerInputs() {
+  ["input-utterance", "inp-refine", "agent-rail-input"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.disabled = false;
+    el.readOnly = false;
+    if (typeof el.removeAttribute === "function") {
+      el.removeAttribute("disabled");
+      el.removeAttribute("readonly");
+    }
+  });
+}
+
+function getVisibleComposerEl() {
+  const results = document.getElementById("results-workspace");
+  if (results && results.hidden === false) {
+    return document.getElementById("inp-refine") || document.getElementById("input-utterance");
+  }
+  return document.getElementById("input-utterance");
+}
+
+function restoreEditableComposerDraft(prompt, { onlyIfUnchangedFrom = null } = {}) {
+  unlockComposerInputs();
+  const text = String(prompt || "");
+  const utter = document.getElementById("input-utterance");
+  const visible = getVisibleComposerEl();
+  const current = String((visible && visible.value) || (utter && utter.value) || "");
+  if (onlyIfUnchangedFrom != null && current && current !== String(onlyIfUnchangedFrom) && current !== text) {
+    persistComposerDraft(current);
+    return false;
+  }
+  if (utter) utter.value = text;
+  if (visible) visible.value = text;
+  persistComposerDraft(text);
+  if (visible && typeof visible.focus === "function") visible.focus();
+  return true;
+}
+
+function surfaceV4DesignError(err, submittedPrompt) {
+  restoreEditableComposerDraft(submittedPrompt, { onlyIfUnchangedFrom: submittedPrompt });
+  const banner = document.getElementById("banner-notes");
+  if (banner) {
+    banner.hidden = false;
+    banner.className = "notice-banner err";
+    const status = Number(err && err.status);
+    const detail = (err && (err.message || err.detail)) || "Design request failed";
+    banner.innerHTML = `<strong>${status === 422 ? "Request did not match the v4 contract (422)" : "Design request failed"}:</strong> <code>${escapeHtml(String(detail))}</code>
+      <div class="banner-actions"><button type="button" class="btn-primary btn-compact" data-action="retry-v4-design">Retry</button></div>`;
+  }
+}
+
+function markDesignRunIssuedRequest() {
+  state.designRunIssuedRequest = true;
 }
 
 function setStudioState(nextState) {
@@ -1372,6 +1458,10 @@ function setStudioState(nextState) {
     const btnToggle = document.getElementById("btn-toggle-copilot");
     if (btnToggle && typeof btnToggle.setAttribute === "function") btnToggle.setAttribute("aria-pressed", "true");
   }
+  const landing = document.getElementById("landing-composer");
+  const results = document.getElementById("results-workspace");
+  if (landing) landing.hidden = norm === "active";
+  if (results) results.hidden = norm !== "active";
 }
 
 function switchCanvasTab(tabName) {
@@ -1417,7 +1507,10 @@ function syncModelTriggerButton() {
   const mdl = state.llmModel || DEFAULT_PROVIDER_MODELS[prov] || "deepseek-flash";
   const provLabel = PROVIDER_DISPLAY_NAMES[prov] || prov;
   const lblEl = document.getElementById("mp-btn-label");
-  if (lblEl) lblEl.textContent = `${provLabel} · ${mdl}`;
+  if (lblEl) {
+    const compact = typeof window !== "undefined" && (window.innerWidth || 1280) <= 430;
+    lblEl.textContent = compact ? "Model" : `${provLabel} · ${mdl}`;
+  }
   const dotEl = document.getElementById("mp-btn-dot");
   if (dotEl && dotEl.style) {
     const readyList = Array.isArray(state.systemStatus?.server_llm_providers_ready)
@@ -1486,9 +1579,7 @@ function renderModelPickerPopover() {
     });
     if (!filtered.length) continue;
 
-    const isServer = serverReady.has(p) || Boolean(cat?.server_configured);
-    const hasByo = Boolean(state.byoKeys && state.byoKeys[p]);
-    const statusText = hasByo ? "BYO 已配置" : isServer ? "网关就绪" : "需 BYO Key";
+    const statusText = modelPickerProviderBadge(p);
     htmlParts.push(
       `<div class="mp-group-hdr"><span>${escapeHtml(PROVIDER_DISPLAY_NAMES[p] || p)}</span><span class="mono">${escapeHtml(statusText)} · ${filtered.length}</span></div>`
     );
@@ -1497,7 +1588,7 @@ function renderModelPickerPopover() {
       const isDef = m === pDefault;
       const isLive = discoveredExtra.has(m);
       const badges = [];
-      if (isDef) badges.push("推荐");
+      if (isDef) badges.push("Default");
       if (isLive) badges.push("Live");
       const niceLabel = MODEL_LABELS[m] || m;
       htmlParts.push(
@@ -1527,9 +1618,30 @@ function toggleModelPickerPopover(forceOpen = null) {
   }
   if (next) {
     renderModelPickerPopover();
+    clampModelPickerPopover();
     const searchEl = document.getElementById("model-picker-search");
     if (searchEl && typeof searchEl.focus === "function") searchEl.focus();
+  } else if (btn && typeof btn.focus === "function") {
+    btn.focus();
   }
+}
+
+function clampModelPickerPopover() {
+  const pop = document.getElementById("model-picker-popover");
+  if (!pop) return { left: 0, right: 0, overflow: false };
+  const viewport = typeof window !== "undefined" ? window.innerWidth || 1280 : 1280;
+  const width = Math.min(420, Math.max(240, viewport - 24));
+  if (pop.style) {
+    pop.style.position = "fixed";
+    pop.style.top = "56px";
+    pop.style.right = "12px";
+    pop.style.left = "auto";
+    pop.style.width = `${width}px`;
+    pop.style.maxWidth = `${Math.max(0, viewport - 24)}px`;
+  }
+  const right = viewport - 12;
+  const left = right - width;
+  return { left, right, width, overflow: left < 0 || right > viewport };
 }
 
 async function loadLiveModelCatalog(refresh = false) {
@@ -1542,11 +1654,21 @@ async function loadLiveModelCatalog(refresh = false) {
     if (reqGen !== state.configGeneration || apiBaseSnap !== normalizeOrigin(state.apiBase)) {
       return null;
     }
-    if (cat && typeof cat === "object" && cat.providers && typeof cat.providers === "object") {
+    state.catalogLoadAttempted = true;
+    const providers = cat && typeof cat === "object" ? cat.providers : null;
+    const providerMap =
+      providers && typeof providers === "object" && !Array.isArray(providers) ? providers : null;
+    if (!providerMap || !Object.keys(providerMap).length || !catalogHasUsableModels(providerMap)) {
+      state.catalogHealthy = false;
+      state.liveModelCatalog = cat && typeof cat === "object" ? cat : { providers: {} };
+      return cat;
+    }
+    if (cat && typeof cat === "object" && providerMap) {
       state.liveModelCatalog = cat;
+      state.catalogHealthy = true;
       const mergedSupported = { ...state.supportedModels };
       const mergedDefaults = { ...state.defaultModels };
-      for (const [prov, info] of Object.entries(cat.providers)) {
+      for (const [prov, info] of Object.entries(providerMap)) {
         if (!info || !Array.isArray(info.models) || !info.models.length) continue;
         const safeCatalogModels = info.models.filter((m) => typeof m === "string" && isValidCustomModelId(m));
         if (!safeCatalogModels.length) continue;
@@ -1558,6 +1680,28 @@ async function loadLiveModelCatalog(refresh = false) {
       }
       state.supportedModels = mergedSupported;
       state.defaultModels = mergedDefaults;
+      const storedPair = readStoredProviderModelPair() || state.pendingCatalogPair;
+      if (storedPair && providerMap[storedPair.provider]) {
+        const liveModels = Array.isArray(providerMap[storedPair.provider].models)
+          ? providerMap[storedPair.provider].models
+          : [];
+        if (liveModels.includes(storedPair.model)) {
+          applyProviderModelPair(storedPair.provider, storedPair.model);
+        } else {
+          state.pendingCatalogPair = storedPair;
+          state.llmProvider = storedPair.provider;
+          state.llmModel = storedPair.model;
+        }
+      } else if (storedPair) {
+        state.pendingCatalogPair = storedPair;
+        state.llmProvider = storedPair.provider;
+        state.llmModel = storedPair.model;
+      } else if (state.pendingStoredModel && providerMap[state.llmProvider]) {
+        const liveModels = providerMap[state.llmProvider].models || [];
+        if (liveModels.includes(state.pendingStoredModel)) {
+          applyProviderModelPair(state.llmProvider, state.pendingStoredModel);
+        }
+      }
       if (typeof syncModelOptions === "function") {
         const dlgOpen = Boolean(document.getElementById("modal-settings")?.open);
         syncModelOptions(state.llmProvider, { skipOpenModal: dlgOpen });
@@ -1568,7 +1712,8 @@ async function loadLiveModelCatalog(refresh = false) {
       return cat;
     }
   } catch {
-    // Offline or older gateway without /v1/models falls back cleanly to curated catalog
+    state.catalogLoadAttempted = true;
+    state.catalogHealthy = false;
   }
   return null;
 }
@@ -2077,7 +2222,161 @@ async function streamAgentChatTurn(jsonPath, options = {}, onSseEvent = null) {
 function getSupportedProviderList() {
   const base = ["deepseek", "openai", "kimi", "qwen", "gemini", "zai", "anthropic"];
   const extras = Object.keys(state.supportedModels || {}).filter((p) => !base.includes(p));
-  return [...base, ...extras];
+  const catalog = Object.keys(state.liveModelCatalog?.providers || {}).filter(
+    (p) => !base.includes(p) && !extras.includes(p)
+  );
+  return [...base, ...extras, ...catalog];
+}
+
+function isProviderId(value) {
+  return /^[a-z][a-z0-9_-]{0,40}$/.test(String(value || "").trim().toLowerCase());
+}
+
+function persistProviderModelPair() {
+  safeStorageSet("local", "mrnax_llm_provider", state.llmProvider || "");
+  safeStorageSet("local", "mrnax_llm_model", state.llmModel || "");
+  safeStorageSet(
+    "local",
+    "mrnax_llm_pair",
+    JSON.stringify({ provider: state.llmProvider || "", model: state.llmModel || "" })
+  );
+}
+
+function readStoredProviderModelPair() {
+  try {
+    const raw = safeStorageGet("local", "mrnax_llm_pair");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && isProviderId(parsed.provider) && isValidCustomModelId(parsed.model)) {
+        return { provider: String(parsed.provider).trim().toLowerCase(), model: String(parsed.model).trim() };
+      }
+    }
+  } catch {
+    // ignore malformed pair
+  }
+  const provider = String(safeStorageGet("local", "mrnax_llm_provider") || "").trim().toLowerCase();
+  const model = String(safeStorageGet("local", "mrnax_llm_model") || "").trim();
+  if (isProviderId(provider) && isValidCustomModelId(model)) return { provider, model };
+  return null;
+}
+
+function catalogProvidersMap(catalog = state.liveModelCatalog) {
+  const providers = catalog?.providers;
+  if (!providers || typeof providers !== "object" || Array.isArray(providers)) return null;
+  return providers;
+}
+
+function catalogHasUsableModels(providers = catalogProvidersMap()) {
+  if (!providers) return false;
+  return Object.values(providers).some((info) => info && Array.isArray(info.models) && info.models.some((m) => typeof m === "string"));
+}
+
+function isCatalogHealthy() {
+  const providers = catalogProvidersMap();
+  const hasProviders = catalogHasUsableModels(providers);
+  if (state.catalogLoadAttempted && state.catalogHealthy === false) return false;
+  if (state.catalogHealthy === true) return hasProviders;
+  return hasProviders;
+}
+
+function isGatewayAuthenticated() {
+  return Boolean(
+    state.statusRequestSucceeded === true &&
+      state.systemStatus &&
+      state.systemStatus.caller_token_authenticated === true
+  );
+}
+
+function hasUserApiKey(provider = state.llmProvider) {
+  const prov = String(provider || "").trim().toLowerCase();
+  return Boolean((state.byoKeys && state.byoKeys[prov]) || (prov === state.llmProvider && state.byoKey));
+}
+
+function catalogEntryForProvider(provider = state.llmProvider) {
+  const prov = String(provider || "").trim().toLowerCase();
+  return catalogProvidersMap()?.[prov] || null;
+}
+
+function isProviderReadyForSend(provider = state.llmProvider) {
+  const entry = catalogEntryForProvider(provider);
+  const serverConfigured = Boolean(entry && entry.server_configured === true);
+  return (isGatewayAuthenticated() && serverConfigured) || hasUserApiKey(provider);
+}
+
+function modelPickerProviderBadge(provider) {
+  if (isProviderReadyForSend(provider)) {
+    return hasUserApiKey(provider) && !(isGatewayAuthenticated() && catalogEntryForProvider(provider)?.server_configured === true)
+      ? "BYO key"
+      : "Gateway ready";
+  }
+  if (state.statusRequestSucceeded === false || (state.gatewayOnline === false && state.systemStatus == null && state.statusRequestAttempted)) {
+    return "Offline";
+  }
+  if (isGatewayAuthenticated()) return "API key required";
+  return "Unauthenticated";
+}
+
+function confirmProviderModelPair(provider = state.llmProvider, model = state.llmModel) {
+  const prov = String(provider || "").trim().toLowerCase();
+  const mdl = String(model || "").trim();
+  if (!isProviderId(prov) || !isValidCustomModelId(mdl)) {
+    return { ok: false, reason: "invalid_pair", provider: prov, model: mdl };
+  }
+  if (!isCatalogHealthy()) {
+    return {
+      ok: false,
+      reason: state.catalogLoadAttempted ? "catalog_unavailable" : "catalog_pending",
+      provider: prov,
+      model: mdl,
+    };
+  }
+  const catalog = catalogProvidersMap();
+  const info = catalog[prov];
+  if (!info) return { ok: false, reason: "unconfirmed_provider", provider: prov, model: mdl };
+  const models = Array.isArray(info.models) ? info.models.filter((m) => typeof m === "string") : [];
+  if (!models.length || !models.includes(mdl)) {
+    return { ok: false, reason: "unconfirmed_model", provider: prov, model: mdl };
+  }
+  if (!isProviderReadyForSend(prov)) {
+    return { ok: false, reason: "provider_not_configured", provider: prov, model: mdl };
+  }
+  return { ok: true, provider: prov, model: mdl };
+}
+
+function applyProviderModelPair(provider, model, { userInitiated = false } = {}) {
+  const prov = String(provider || "").trim().toLowerCase();
+  const mdl = String(model || "").trim();
+  if (!isProviderId(prov) || !isValidCustomModelId(mdl)) return false;
+  state.llmProvider = prov;
+  state.llmModel = mdl;
+  state.byoKey = (state.byoKeys && state.byoKeys[prov]) || "";
+  if (userInitiated) {
+    state.userChoseModel = true;
+    state.pendingStoredModel = "";
+    safeStorageSet("local", "mrnax_user_chose_model", "1");
+  }
+  const pairStatus = confirmProviderModelPair(prov, mdl);
+  persistProviderModelPair();
+  if (pairStatus.ok) {
+    state.pendingCatalogPair = null;
+  } else {
+    state.pendingCatalogPair = { provider: prov, model: mdl };
+  }
+  const cfgProv = document.getElementById("cfg-llm-provider");
+  if (cfgProv) {
+    if (typeof cfgProv.querySelector === "function" && !cfgProv.querySelector(`option[value="${prov}"]`)) {
+      if (typeof document.createElement === "function") {
+        const opt = document.createElement("option");
+        opt.value = prov;
+        opt.textContent = prov;
+        cfgProv.appendChild(opt);
+      }
+    }
+    cfgProv.value = prov;
+  }
+  syncModelOptions(prov);
+  updateAgentAuthPill(null);
+  return true;
 }
 
 function getModelsForProvider(provider) {
@@ -2090,7 +2389,8 @@ function getModelsForProvider(provider) {
 
 function syncModelOptions(provider, { skipOpenModal = false } = {}) {
   const providers = getSupportedProviderList();
-  const prov = providers.includes(provider) ? provider : "deepseek";
+  const requested = String(provider || state.llmProvider || "").trim().toLowerCase();
+  const prov = providers.includes(requested) || isProviderId(requested) ? requested : "deepseek";
   const baseModels = getModelsForProvider(prov);
   const keepCustom =
     Boolean(state.llmModel) &&
@@ -2103,7 +2403,13 @@ function syncModelOptions(provider, { skipOpenModal = false } = {}) {
     (state.defaultModels && state.defaultModels[prov]) ||
     DEFAULT_PROVIDER_MODELS[prov] ||
     models[0];
-  if (!models.includes(state.llmModel)) {
+  const pendingPair = state.pendingCatalogPair || readStoredProviderModelPair();
+  const preservePending =
+    pendingPair &&
+    pendingPair.provider === prov &&
+    pendingPair.model === state.llmModel &&
+    !confirmProviderModelPair(pendingPair.provider, pendingPair.model).ok;
+  if (!models.includes(state.llmModel) && !preservePending) {
     state.llmModel = fallback;
   }
   const dlgSettings = document.getElementById("modal-settings");
@@ -2185,7 +2491,7 @@ function setModelPreference(modelName, { userInitiated = false, parseCompound = 
     const sepIdx = raw.indexOf("::");
     if (sepIdx > 0) {
       const nextProv = raw.slice(0, sepIdx).trim().toLowerCase();
-      if (getSupportedProviderList().includes(nextProv)) {
+      if (getSupportedProviderList().includes(nextProv) || Boolean(SUPPORTED_PROVIDER_MODELS[nextProv])) {
         prov = nextProv;
         state.llmProvider = prov;
         state.byoKey = (state.byoKeys && state.byoKeys[prov]) || "";
@@ -2217,7 +2523,12 @@ function setModelPreference(modelName, { userInitiated = false, parseCompound = 
     state.pendingStoredModel = "";
     safeStorageSet("local", "mrnax_user_chose_model", "1");
   }
-  safeStorageSet("local", "mrnax_llm_model", state.llmModel);
+  persistProviderModelPair();
+  if (confirmProviderModelPair(prov, state.llmModel).ok) {
+    state.pendingCatalogPair = null;
+  } else {
+    state.pendingCatalogPair = { provider: prov, model: state.llmModel };
+  }
   syncModelOptions(prov);
   updateAgentAuthPill(null);
 }
@@ -2225,31 +2536,62 @@ function setModelPreference(modelName, { userInitiated = false, parseCompound = 
 function setProviderPreference(value, { userInitiated = false } = {}) {
   const select = document.getElementById("cfg-llm-provider");
   const provider = (value || "").trim().toLowerCase();
-  const supported =
-    select && select.options
-      ? Array.from(select.options, (option) => option.value)
-      : Object.keys(DEFAULT_PROVIDER_MODELS);
-  state.llmProvider = supported.includes(provider) ? provider : "deepseek";
+  const supported = getSupportedProviderList();
+  if (supported.includes(provider) || isProviderId(provider)) {
+    state.llmProvider = provider;
+  } else {
+    state.llmProvider = "deepseek";
+  }
   state.byoKey = (state.byoKeys && state.byoKeys[state.llmProvider]) || "";
-  if (select) select.value = state.llmProvider;
+  if (select) {
+    if (
+      state.llmProvider &&
+      typeof document.createElement === "function" &&
+      typeof select.appendChild === "function" &&
+      !(select.options && Array.from(select.options).some((opt) => opt.value === state.llmProvider))
+    ) {
+      const opt = document.createElement("option");
+      opt.value = state.llmProvider;
+      opt.textContent = state.llmProvider;
+      select.appendChild(opt);
+    }
+    select.value = state.llmProvider;
+  }
   if (userInitiated) {
     state.userChoseModel = true;
     state.pendingStoredModel = "";
     safeStorageSet("local", "mrnax_user_chose_model", "1");
   }
-  safeStorageSet("local", "mrnax_llm_provider", state.llmProvider);
+  const models = getModelsForProvider(state.llmProvider);
+  const pending = state.pendingCatalogPair || readStoredProviderModelPair();
+  const preservePending = Boolean(
+    pending && pending.provider === state.llmProvider && pending.model && isValidCustomModelId(pending.model)
+  );
+  if (!models.includes(state.llmModel) && !preservePending) {
+    state.llmModel = state.defaultModels[state.llmProvider] || DEFAULT_PROVIDER_MODELS[state.llmProvider] || models[0] || state.llmModel;
+  } else if (preservePending) {
+    state.llmModel = pending.model;
+  }
+  persistProviderModelPair();
+  if (confirmProviderModelPair().ok) {
+    state.pendingCatalogPair = null;
+  } else {
+    state.pendingCatalogPair = { provider: state.llmProvider, model: state.llmModel };
+  }
   syncModelOptions(state.llmProvider);
   updateAgentAuthPill(null);
 }
 
 function updateAgentAuthPill(statusPayload) {
-  if (statusPayload && typeof statusPayload.caller_token_authenticated === "boolean") {
-    state.callerTokenAuthenticated = statusPayload.caller_token_authenticated;
+  if (statusPayload && statusPayload.caller_token_authenticated === true && state.statusRequestSucceeded === true) {
+    state.callerTokenAuthenticated = true;
+  } else if (statusPayload && statusPayload.caller_token_authenticated !== true) {
+    state.callerTokenAuthenticated = false;
   }
   const pill = document.getElementById("pill-agent-auth");
   if (!pill) return;
   const activeModelName = state.llmModel || DEFAULT_PROVIDER_MODELS[state.llmProvider] || "deepseek-flash";
-  if (state.callerTokenAuthenticated) {
+  if (isGatewayAuthenticated()) {
     pill.className = "auth-pill mono ok";
     pill.textContent = `Agent: ${activeModelName} ✓`;
   } else if (state.byoKey) {
@@ -2403,14 +2745,15 @@ function initConfig() {
   }
   syncCurrentOriginCredentialsToMap(state.apiBase);
 
-  const storedProv = safeStorageGet("local", "mrnax_llm_provider");
-  const rawStoredModel = safeStorageGet("local", "mrnax_llm_model");
+  const storedPair = readStoredProviderModelPair();
+  const storedProv = storedPair?.provider || safeStorageGet("local", "mrnax_llm_provider");
+  const rawStoredModel = storedPair?.model || safeStorageGet("local", "mrnax_llm_model");
   const storedModel = rawStoredModel && isValidCustomModelId(rawStoredModel) ? rawStoredModel.trim() : "";
   if (rawStoredModel && !storedModel) {
     safeStorageRemove("local", "mrnax_llm_model");
   }
   const cleanStoredProv = storedProv ? storedProv.trim().toLowerCase() : "";
-  const isKnownStoredProv = Boolean(cleanStoredProv && getSupportedProviderList().includes(cleanStoredProv));
+  const isKnownStoredProv = Boolean(cleanStoredProv && (getSupportedProviderList().includes(cleanStoredProv) || isProviderId(cleanStoredProv)));
   const isUntouchedLegacyDefault =
     (!cleanStoredProv || cleanStoredProv === "deepseek") &&
     (!storedModel || storedModel === "deepseek-flash");
@@ -2418,8 +2761,12 @@ function initConfig() {
   state.userChoseModel =
     safeStorageGet("local", "mrnax_user_chose_model") === "1" ||
     Boolean((isKnownStoredProv && !isUntouchedLegacyDefault) || (storedModel && storedModel !== "deepseek-flash"));
-  setProviderPreference(storedProv);
-  setModelPreference(storedModel || DEFAULT_PROVIDER_MODELS[state.llmProvider], { parseCompound: false });
+  if (storedPair) {
+    applyProviderModelPair(storedPair.provider, storedPair.model);
+  } else {
+    setProviderPreference(storedProv);
+    setModelPreference(storedModel || DEFAULT_PROVIDER_MODELS[state.llmProvider] || storedModel, { parseCompound: false });
+  }
 
   if (state.accessToken && !state.startupApiRejected) {
     setExecMode("llm_agent");
@@ -2522,6 +2869,7 @@ async function apiFetch(path, options = {}) {
   const resp = await fetch(`${targetBase}${path}`, {
     redirect: "error",
     ...fetchOpts,
+    signal: fetchOpts.signal || state.runAbortController?.signal,
     headers: {
       ...buildHeaders(path, fetchOpts.method, explicitProjectKey, includeAuth, explicitProvider, targetBase),
       ...(options.headers || {}),
@@ -2619,7 +2967,7 @@ function updateSetupSummary() {
   const raw = ((inputProt && inputProt.value) || "").trim().toUpperCase();
   const extra = getExtraProteinChains();
   const chem = (document.getElementById("sel-chemistry") && document.getElementById("sel-chemistry").value) || "m1psi";
-  const prof = (document.getElementById("sel-profile") && document.getElementById("sel-profile").value) || "research_max";
+  const prof = (document.getElementById("sel-profile") && document.getElementById("sel-profile").value) || "commercial_clean";
   const enz = getSelectedEnzymes();
   const detEl = document.getElementById("chk-detarget-liver");
   const detarget = Boolean(detEl && detEl.checked);
@@ -4079,7 +4427,7 @@ function getActiveComplianceTrackForCandidate(cand) {
   }
   const segs = Array.isArray(cand?.segments) ? cand.segments : [];
   if (segs.some((s) => s && s.license_track && s.license_track !== "commercial_clean")) {
-    return latestIntent?.compliance_track || profSel || "research_max";
+    return latestIntent?.compliance_track || profSel || "commercial_clean";
   }
   if (latestIntent && latestIntent.compliance_track) {
     return latestIntent.compliance_track;
@@ -4930,8 +5278,34 @@ function applyTurnResult(res, userText, sequence, expectedRequestId = "") {
   if (typeof window !== "undefined" && window.MRNAX_WORKBENCH) {
     window.MRNAX_WORKBENCH.renderCompilerWorkbench(res);
   }
+  if (typeof persistActiveJobSnapshot === "function") persistActiveJobSnapshot(res);
+  if (typeof renderV4ResultsWorkspace === "function") renderV4ResultsWorkspace();
   syncActionControlsDisabled();
   return true;
+}
+
+function renderGatewayStatus({ kind, hostname = "", latencyMs = null, detail = "" } = {}) {
+  const dot = document.getElementById("dot-gateway");
+  const txt = document.getElementById("txt-gateway");
+  const host = hostname ? ` · ${hostname}` : "";
+  const latency = Number.isFinite(latencyMs) ? ` · ${latencyMs}ms` : "";
+  if (kind === "ready") {
+    if (dot) dot.className = "dot ok";
+    if (txt) txt.textContent = `Connected / Ready${host}${latency}`;
+    return;
+  }
+  if (kind === "unauthenticated") {
+    if (dot) dot.className = "dot warn";
+    if (txt) txt.textContent = `Unauthenticated${host}${latency}`;
+    return;
+  }
+  if (kind === "offline") {
+    if (dot) dot.className = "dot err";
+    if (txt) txt.textContent = `Offline / Error${detail ? ` (${detail})` : ""}`;
+    return;
+  }
+  if (dot) dot.className = "dot";
+  if (txt) txt.textContent = "Checking gateway";
 }
 
 async function refreshSystemStatus() {
@@ -4939,25 +5313,36 @@ async function refreshSystemStatus() {
   const txt = document.getElementById("txt-gateway");
   if (state.startupApiRejected) {
     state.gatewayOnline = false;
-    if (dot) dot.className = "dot err";
-    if (txt) txt.textContent = "不可信网关参数已拦截";
+    renderGatewayStatus({ kind: "offline", detail: "untrusted origin" });
     return;
   }
   const reqGen = state.configGeneration;
   const reqSeq = ++state.statusRequestSeq;
   const reqOrigin = normalizeOrigin(state.apiBase);
   const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+  state.statusRequestAttempted = true;
   try {
     const creds = getCredentialsForOrigin(reqOrigin);
     const statusHeaders =
       creds.accessToken && isTrustedApiOrigin(reqOrigin)
         ? { "X-MRNAX-Access-Token": creds.accessToken }
         : {};
-    const st = await apiFetch("/v1/system/status", {
+    const healthPromise = apiFetch("/healthz", {
+      includeAuth: false,
+      explicitApiBase: reqOrigin,
+    }).catch((healthErr) => {
+      if (healthErr && (healthErr.status === 401 || healthErr.status === 403)) throw healthErr;
+      return null;
+    });
+    const statusPromise = apiFetch("/v1/system/status", {
       includeAuth: false,
       explicitApiBase: reqOrigin,
       headers: statusHeaders,
     });
+    const [health, st] = await Promise.all([healthPromise, statusPromise]);
+    if (health && health.status && health.status !== "ok" && health.status !== "healthy") {
+      throw new Error("healthz_unhealthy");
+    }
     if (
       reqGen !== state.configGeneration ||
       reqSeq !== state.statusRequestSeq ||
@@ -4966,15 +5351,38 @@ async function refreshSystemStatus() {
     ) {
       return;
     }
-    state.gatewayOnline = Boolean(st && st.hostname);
+    const statusOnline = Boolean(st && (st.status === "online" || st.status === "ok" || st.ok === true));
+    if (!statusOnline) {
+      state.gatewayOnline = false;
+      state.systemStatus = st || null;
+      state.statusRequestSucceeded = false;
+      state.callerTokenAuthenticated = false;
+      renderGatewayStatus({ kind: "offline", detail: (st && st.status) || "malformed status" });
+      updateAgentAuthPill({ caller_token_authenticated: false });
+      return;
+    }
+    state.gatewayOnline = true;
     state.systemStatus = st;
+    state.statusRequestSucceeded = true;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     const ms = Math.round(now - t0);
-    if (dot) dot.className = "dot ok";
-    if (txt) txt.textContent = `${st.hostname} · ${ms}ms`;
+    const authenticated = isGatewayAuthenticated();
+    state.callerTokenAuthenticated = authenticated;
+    if (authenticated) {
+      renderGatewayStatus({ kind: "ready", hostname: st.hostname, latencyMs: ms });
+    } else {
+      renderGatewayStatus({ kind: "unauthenticated", hostname: st.hostname, latencyMs: ms });
+    }
+    updateAgentAuthPill(st);
+    if (state.modelPickerOpen && typeof renderModelPickerPopover === "function") renderModelPickerPopover();
     const pillEng = document.getElementById("pill-engine");
     if (pillEng) {
       pillEng.textContent = `Engine: ${st.default_profile} · ViennaRNA ${st.viennarna_version || "lazy"}`;
+    }
+    if (st.default_profile === "commercial_clean" || st.default_profile === "research_max") {
+      if (!state.userChoseTrack) {
+        applyDefaultComplianceTrack(st.default_profile);
+      }
     }
     if (state.activeTab === "data-hub" && typeof renderComputeTierCards === "function") {
       renderComputeTierCards(st);
@@ -5016,7 +5424,7 @@ async function refreshSystemStatus() {
     const dlgSettings = document.getElementById("modal-settings");
     const modalOpen = Boolean(dlgSettings && dlgSettings.open);
     if (
-      st.caller_token_authenticated &&
+      st.caller_token_authenticated === true &&
       !state.userChoseModel &&
       !modalOpen &&
       state.activeVersion === 0 &&
@@ -5033,14 +5441,19 @@ async function refreshSystemStatus() {
     }
     syncModelOptions(state.llmProvider, { skipOpenModal: true });
     updateAgentAuthPill(st);
-    if (st.caller_token_authenticated && !state.userChoseExecMode && state.activeVersion === 0) {
+    if (isGatewayAuthenticated() && !state.userChoseExecMode && state.activeVersion === 0) {
       setExecMode("llm_agent");
     }
     if (typeof loadLiveModelCatalog === "function") {
       void loadLiveModelCatalog(false);
     }
 
-    const presets = await apiFetch("/v1/presets", { includeAuth: false, explicitApiBase: reqOrigin });
+    let presets = null;
+    try {
+      presets = await apiFetch("/v1/presets", { includeAuth: false, explicitApiBase: reqOrigin });
+    } catch {
+      presets = null;
+    }
     if (
       reqGen !== state.configGeneration ||
       reqSeq !== state.statusRequestSeq ||
@@ -5073,8 +5486,16 @@ async function refreshSystemStatus() {
     }
     state.gatewayOnline = false;
     state.systemStatus = null;
-    if (dot) dot.className = "dot err";
-    if (txt) txt.textContent = `离线 (${err.message})`;
+    state.statusRequestSucceeded = false;
+    state.callerTokenAuthenticated = false;
+    const statusCode = Number(err && err.status);
+    if (statusCode === 401 || statusCode === 403) {
+      renderGatewayStatus({ kind: "unauthenticated", detail: String(statusCode) });
+    } else {
+      renderGatewayStatus({ kind: "offline", detail: err && err.message ? err.message : "unreachable" });
+    }
+    updateAgentAuthPill({ caller_token_authenticated: false });
+    if (state.modelPickerOpen && typeof renderModelPickerPopover === "function") renderModelPickerPopover();
     renderComputeTierCards(null);
   }
 }
@@ -5170,7 +5591,7 @@ function beginBusyIndicator(modeLabel, reqEpoch, requestId = "") {
     }
     if (!state.inFlight) {
       if (btnSend) {
-        btnSend.textContent = getSelectedExecMode() === "llm_agent" ? "发送给 Agent ↵" : "编译生成 ↵";
+        btnSend.textContent = "Design";
       }
       if (btnForm) {
         btnForm.textContent = "按表单直接编译";
@@ -5185,6 +5606,7 @@ function beginBusyIndicator(modeLabel, reqEpoch, requestId = "") {
 
 function surfaceTurnError(err, retryContext) {
   state.lastFailedTurn = retryContext || null;
+  restoreEditableComposerDraft(retryContext?.submittedText || retryContext?.utterance || "");
   const isAuthErr = Boolean(err && err.status === 401);
   const badgeOut = document.getElementById("badge-outcome");
   if (badgeOut) {
@@ -5645,6 +6067,10 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
       : "";
   const draftEl = meta.ignoreTextDraft ? null : meta.sourceEl || (mainDraftText ? utteranceInput : null);
   const draftText = meta.ignoreTextDraft ? "" : submittedText || mainDraftText;
+  if (!draftText && !meta.fromForm) {
+    unlockComposerInputs();
+    return false;
+  }
 
   if (execMode !== "llm_agent" && !meta.fromForm && !meta.bypassReadOnlyClassifier) {
     const detDecision = classifyDeterministicComposerIntent(draftText, {
@@ -5666,7 +6092,7 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
   const protEl = document.getElementById("input-protein");
   const prot = ((protEl && protEl.value) || "").trim();
   const chem = (document.getElementById("sel-chemistry") && document.getElementById("sel-chemistry").value) || "m1psi";
-  const prof = (document.getElementById("sel-profile") && document.getElementById("sel-profile").value) || "research_max";
+  const prof = (document.getElementById("sel-profile") && document.getElementById("sel-profile").value) || "commercial_clean";
   const enz = getSelectedEnzymes();
   const detarget = Boolean(document.getElementById("chk-detarget-liver")?.checked);
   const late = Boolean(document.getElementById("chk-late-signal")?.checked);
@@ -5683,6 +6109,26 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
 
   const clientRequestId = meta.clientRequestId || mintClientRequestId();
   const isAgent = execMode === "llm_agent";
+  if (isAgent) {
+    const myEpoch = meta.myEpoch ?? state.runEpoch;
+    const controller = meta.controller || state.runAbortController;
+    if (!confirmProviderModelPair().ok) {
+      await loadLiveModelCatalog(false);
+      if (myEpoch !== state.runEpoch || (controller && controller.signal && controller.signal.aborted)) return false;
+    }
+    const pair = confirmProviderModelPair();
+    if (!pair.ok) {
+      const banner = document.getElementById("banner-notes");
+      if (banner) {
+        banner.hidden = false;
+        banner.className = "notice-banner err";
+        banner.textContent = pair.reason === "provider_not_configured"
+          ? "API key required / Not configured on server"
+          : `Provider/model pair is not confirmed (${pair.reason}).`;
+      }
+      return false;
+    }
+  }
   const parsedInit = !isAgent && !meta.fromForm && draftText ? parseDeterministicRefineFallback(draftText) : null;
   const effChem = (parsedInit && parsedInit.uridine_chemistry) || chem;
   const effProf = (parsedInit && parsedInit.compliance_track) || prof;
@@ -5835,6 +6281,7 @@ async function runInitialTurn(customUtterance = null, meta = {}) {
   );
 
   try {
+    markDesignRunIssuedRequest();
     const fetchOpts = {
       method: "POST",
       explicitProjectKey: reqProjectKey,
@@ -5890,6 +6337,10 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
       : "";
   const draftEl = meta.ignoreTextDraft ? null : meta.sourceEl || (mainDraftText ? utteranceInput : null);
   const draftText = meta.ignoreTextDraft ? "" : submittedText || mainDraftText;
+  if (!draftText && !overridePayload && !meta.fromForm) {
+    unlockComposerInputs();
+    return false;
+  }
 
   let effectiveOverride = overridePayload;
   if (!effectiveOverride && execMode !== "llm_agent") {
@@ -5993,6 +6444,7 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
   );
 
   try {
+    markDesignRunIssuedRequest();
     const fetchOpts = {
       method: "POST",
       explicitProjectKey: reqProjectKey,
@@ -6034,15 +6486,73 @@ async function runRefineTurn(overridePayload = null, customUtterance = null, met
   }
 }
 
-async function submitComposerText(sourceEl) {
-  if (state.inFlight) return;
-  const raw = ((sourceEl && sourceEl.value) || "").trim();
+function isImeComposingEvent(event) {
+  return Boolean(
+    state.composerComposing === true ||
+      (event && (event.isComposing === true || event.keyCode === 229 || event.which === 229))
+  );
+}
+
+function handleComposerKeydown(event, sourceEl) {
+  if (!event) return false;
+  if (isImeComposingEvent(event)) return false;
+  if (event.key !== "Enter") return false;
+  if (event.shiftKey) return false;
+  if (typeof event.preventDefault === "function") event.preventDefault();
+  if (event.repeat) return false;
+  if (state.inFlight || state.composerSubmitLock) return false;
+  state.composerSubmitLock = true;
+  const submit = typeof runDesignFromComposer === "function" && sourceEl && sourceEl.id === "input-utterance"
+    ? runDesignFromComposer()
+    : submitComposerText(sourceEl);
+  Promise.resolve(submit).finally(() => {
+    state.composerSubmitLock = false;
+  });
+  return true;
+}
+
+async function submitComposerText(sourceEl, meta = {}) {
+  if (state.inFlight) return false;
+  const myEpoch = meta.myEpoch ?? state.runEpoch;
+  const controller = meta.controller || state.runAbortController;
+  const submittedText = typeof meta.submittedPrompt === "string"
+    ? meta.submittedPrompt.trim()
+    : ((sourceEl && sourceEl.value) || "").trim();
+  if (!submittedText) {
+    unlockComposerInputs();
+    return false;
+  }
+  if (getSelectedExecMode() === "llm_agent") {
+    if (!confirmProviderModelPair().ok) {
+      await loadLiveModelCatalog(false);
+      if (myEpoch !== state.runEpoch || (controller && controller.signal && controller.signal.aborted)) return false;
+    }
+    const pair = confirmProviderModelPair();
+    if (!pair.ok) {
+      const banner = document.getElementById("banner-notes");
+      if (banner) {
+        banner.hidden = false;
+        banner.className = "notice-banner err";
+        banner.textContent = pair.reason === "provider_not_configured"
+          ? "API key required / Not configured on server"
+          : `Provider/model pair is not confirmed (${pair.reason}).`;
+      }
+      restoreEditableComposerDraft(submittedText);
+      return false;
+    }
+  }
+  if (myEpoch !== state.runEpoch || (controller && controller.signal && controller.signal.aborted)) return false;
+  const raw = submittedText;
   const mainEl = document.getElementById("input-utterance");
   if (sourceEl && !raw && (sourceEl.id === "agent-rail-input" || sourceEl !== mainEl)) {
     if (typeof sourceEl.focus === "function") sourceEl.focus();
-    return;
+    return false;
   }
-  await runRefineTurn(null, raw || undefined, { sourceEl });
+  const ok = await runRefineTurn(null, raw, { sourceEl, submittedPrompt: raw });
+  if (myEpoch !== state.runEpoch || (controller && controller.signal && controller.signal.aborted)) return false;
+  if (!ok) restoreEditableComposerDraft(raw);
+  else unlockComposerInputs();
+  return Boolean(ok);
 }
 
 function triggerTextBlobDownload(content, downloadName, mimeType = "text/plain;charset=utf-8") {
@@ -6857,7 +7367,7 @@ function renderComputeTierCards(statusObj = state.systemStatus) {
     ct && Array.isArray(ct.lease_keepalive_endpoints) && ct.lease_keepalive_endpoints.length
       ? ct.lease_keepalive_endpoints.length
       : 3;
-  const hostText = (st && st.hostname) || "Vultr 7×24 节点";
+  const hostText = (st && st.hostname) || "Cloud Gateway";
   const colabBridgeText = st && st.colab_bridge_present ? "Colab CLI 桥接就绪" : "按需脚本触发（用后即毁）";
   const driveBridgeText = st && st.drive_bridge_present ? "Drive 产物回传就绪" : "Drive 校验与 CAS 落盘";
   const vmPolicyBadge =
@@ -7558,7 +8068,7 @@ async function resolveTargetProteinInHub(customQuery = null) {
       if (typeof syncActionControlsDisabled === "function") syncActionControlsDisabled();
       const btnSend = document.getElementById("btn-send-turn");
       if (btnSend) {
-        btnSend.textContent = getSelectedExecMode() === "llm_agent" ? "发送给 Agent ↵" : "编译生成 ↵";
+        btnSend.textContent = "Design";
       }
       const btnForm = document.getElementById("btn-submit-initial");
       if (btnForm) btnForm.textContent = "按表单直接编译";
@@ -7934,8 +8444,8 @@ async function runAutomatedBrowserSelfTest() {
       name: "1. 7×24 控制面健康与热力学/洁净内核就绪核验",
       fn: async () => {
         const s = await apiFetch("/v1/system/status", { includeAuth: false });
-        if (!s.hostname) throw new Error("网关响应不完整");
-        return `${s.hostname} · profile=${s.default_profile}`;
+        if (!(s && (s.status === "online" || s.status === "ok" || s.ok === true))) throw new Error("网关响应不完整");
+        return `${s.hostname || "gateway"} · profile=${s.default_profile}`;
       },
     },
     {
@@ -8081,8 +8591,92 @@ function closeOpenDropdowns(exceptEl = null) {
   });
 }
 
+function fileInputHasPendingFile(el) {
+  if (!el) return false;
+  if (el.files && Number(el.files.length) > 0) return true;
+  return Boolean(String(el.value || "").trim());
+}
+
+function composerHasUnsentDraft() {
+  const draft = String(document.getElementById("input-utterance")?.value || "").trim();
+  const refine = String(document.getElementById("inp-refine")?.value || "").trim();
+  const globalDraft = String(document.getElementById("global-agent-input")?.value || "").trim();
+  if (draft || refine || globalDraft) return true;
+  if ((state.attachments || []).length) return true;
+  const fileIds = ["input-attach-image", "input-attach-audio", "input-attach-wetlab", "input-finetune-image", "input-finetune-wetlab"];
+  if (fileIds.some((id) => fileInputHasPendingFile(document.getElementById(id)))) return true;
+  if (typeof document.querySelectorAll === "function") {
+    return Array.from(document.querySelectorAll('input[type="file"]')).some((el) => fileInputHasPendingFile(el));
+  }
+  return false;
+}
+
+function confirmDiscardUnsentWork(message) {
+  if (!composerHasUnsentDraft()) return true;
+  const confirmFn = typeof window !== "undefined" ? window.confirm : null;
+  return typeof confirmFn === "function" ? Boolean(confirmFn(message)) : false;
+}
+
+function requestNewProject() {
+  if (!confirmDiscardUnsentWork("Discard the unsent draft and start a new project?")) return false;
+  resetProjectWorkspaceState({ silent: false });
+  return true;
+}
+
+function stopActiveSpeechRecognition() {
+  const rec = state.activeSpeechRecognition;
+  state.activeSpeechRecognition = null;
+  if (!rec) return;
+  try {
+    if (typeof rec.abort === "function") rec.abort();
+    else if (typeof rec.stop === "function") rec.stop();
+  } catch {
+    // ignore speech stop errors
+  }
+}
+
+function abortActiveRun() {
+  if (state.runAbortController && typeof state.runAbortController.abort === "function") {
+    try {
+      state.runAbortController.abort();
+    } catch {
+      // ignore abort errors
+    }
+  }
+  state.runAbortController = null;
+  stopActiveSpeechRecognition();
+  state.runEpoch += 1;
+}
+
+function beginDesignRun() {
+  abortActiveRun();
+  const controller = typeof AbortController === "function" ? new AbortController() : { signal: { aborted: false }, abort() { this.signal.aborted = true; } };
+  state.runAbortController = controller;
+  const myEpoch = ++state.runEpoch;
+  state.designRunIssuedRequest = false;
+  return { controller, myEpoch };
+}
+
+function isCurrentRun(myEpoch, controller) {
+  return myEpoch === state.runEpoch && !(controller && controller.signal && controller.signal.aborted);
+}
+
 function resetProjectWorkspaceState({ silent = false } = {}) {
+  abortActiveRun();
   state.sessionEpoch += 1;
+  state.activeJobId = "";
+  state.submittedPrompt = "";
+  if (typeof document.querySelectorAll === "function") {
+    document.querySelectorAll("#job-progress .progress-step").forEach((el) => {
+      if (el.classList) {
+        el.classList.remove("active");
+        el.classList.remove("done");
+        el.classList.remove("error");
+      }
+    });
+  }
+  const jobEl = document.getElementById("txt-active-job-id");
+  if (jobEl) jobEl.textContent = "";
   state.proposalsRequestSeq = (state.proposalsRequestSeq || 0) + 1;
   state.activeRequestCount = 0;
   state.inFlight = false;
@@ -8112,6 +8706,8 @@ function resetProjectWorkspaceState({ silent = false } = {}) {
   setStudioState("empty");
   switchCanvasTab("overview");
   setModality("linear_mrna");
+  state.userChoseTrack = false;
+  applyDefaultComplianceTrack(state.systemStatus?.default_profile || "commercial_clean");
   if (typeof document.querySelectorAll === "function") {
     document.querySelectorAll('#enzyme-chips .chip[data-dynamic-enz="1"]').forEach((el) => el.remove());
   }
@@ -8129,6 +8725,39 @@ function resetProjectWorkspaceState({ silent = false } = {}) {
   if (inputProt) {
     inputProt.value = (state.presets && state.presets.egfp_reporter && state.presets.egfp_reporter.protein_sequence) || FALLBACK_EGFP;
   }
+  const utteranceEl = document.getElementById("input-utterance");
+  if (utteranceEl) utteranceEl.value = "";
+  if (typeof clearPersistedComposerDraft === "function") clearPersistedComposerDraft();
+  const railEl = document.getElementById("agent-rail-input");
+  if (railEl) railEl.value = "";
+  const refineEl = document.getElementById("inp-refine");
+  if (refineEl) refineEl.value = "";
+  const globalAgentEl = document.getElementById("global-agent-input");
+  if (globalAgentEl) globalAgentEl.value = "";
+  const wetlabEl = document.getElementById("wetlab-input");
+  if (wetlabEl) wetlabEl.value = "";
+  ["input-attach-image", "input-attach-audio", "input-attach-wetlab", "input-finetune-image", "input-finetune-wetlab"].forEach((id) => {
+    const fileEl = document.getElementById(id);
+    if (fileEl) {
+      fileEl.value = "";
+      try { fileEl.files = []; } catch {}
+    }
+  });
+  if (typeof document.querySelectorAll === "function") {
+    document.querySelectorAll('input[type="file"]').forEach((fileEl) => {
+      if (!fileEl) return;
+      fileEl.value = "";
+      try { fileEl.files = []; } catch {}
+    });
+  }
+  state.attachments = [];
+  state.feedbackDraft = "";
+  if (typeof renderAttachmentChips === "function") renderAttachmentChips();
+  unlockComposerInputs();
+  const results = document.getElementById("results-workspace");
+  if (results) results.hidden = true;
+  const landing = document.getElementById("landing-composer");
+  if (landing) landing.hidden = false;
   if (typeof updateProteinBadge === "function") updateProteinBadge();
 
   const txtProj = document.getElementById("txt-project-id");
@@ -8159,7 +8788,7 @@ function resetProjectWorkspaceState({ silent = false } = {}) {
   if (typeof syncActionControlsDisabled === "function") syncActionControlsDisabled();
   const btnSend = document.getElementById("btn-send-turn");
   if (btnSend) {
-    btnSend.textContent = getSelectedExecMode() === "llm_agent" ? "发送给 Agent ↵" : "编译生成 ↵";
+    btnSend.textContent = "Design";
   }
   const btnForm = document.getElementById("btn-submit-initial");
   if (btnForm) btnForm.textContent = "按表单直接编译";
@@ -8409,7 +9038,8 @@ function wireEvents() {
 
     document.querySelectorAll("#track-switch .track-opt").forEach((btn) => {
       btn.addEventListener("click", () => {
-        syncTrackButtons(btn.dataset?.track || "research_max");
+        state.userChoseTrack = true;
+        syncTrackButtons(btn.dataset?.track || "commercial_clean");
       });
     });
   }
@@ -8615,7 +9245,7 @@ function wireEvents() {
     const btnRef = document.getElementById("btn-model-picker-refresh");
     if (btnRef) btnRef.textContent = "刷新中...";
     await loadLiveModelCatalog(true);
-    if (btnRef) btnRef.textContent = "刷新目录";
+    if (btnRef) btnRef.textContent = "Refresh";
     renderModelPickerPopover();
   });
 
@@ -8702,6 +9332,7 @@ function wireEvents() {
   });
   document.getElementById("sel-chemistry")?.addEventListener("change", updateSetupSummary);
   document.getElementById("sel-profile")?.addEventListener("change", (e) => {
+    state.userChoseTrack = true;
     syncTrackButtons(e.target.value);
   });
   document.getElementById("sel-detarget-tissue")?.addEventListener("change", (e) => {
@@ -8857,7 +9488,7 @@ function wireEvents() {
     document.getElementById("input-protein").value = primarySeq;
     state.additionalProteinSequences = extraSeqs;
     state.proteinAccession =
-      dll3.accession_or_source || FALLBACK_DLL3_CD3.accession_or_source || "SYNTHETIC_NON_PROPRIETARY_DLL3_CD3_DUAL_CHAIN_DEMO_V1";
+      dll3.accession_or_source || FALLBACK_DLL3_CD3.accession_or_source || "SYNTHETIC_NON_PROPRIETARY_DLL3_CD3_TANDEM_SCFV_BITE_DEMO_V2";
     state.userEditedProtein = true;
     syncTrackButtons("commercial_clean");
     document.getElementById("sel-chemistry").value = "m1psi";
@@ -8868,7 +9499,7 @@ function wireEvents() {
     setSelectedEnzymes(["BsaI", "BspQI"]);
     updateProteinBadge();
     const prompt =
-      "设计 DLL3×CD3 双链双抗 mRNA 共表达构建（合成非专利 Igκ VH + VL 双链骨架，m1Psi 修饰，3′UTR 串联 hsa-miR-122 肝脏去靶向盒，避开 BsaI/BspQI，commercial_clean 洁净轨）。";
+      "设计 DLL3×CD3 串联 scFv BiTE mRNA（人源 IGKV1-39 信号肽完整骨架，m1Psi 修饰，3′UTR 串联 hsa-miR-122 肝脏去靶向盒，避开 BsaI/BspQI，commercial_clean 洁净轨）。";
     const mainInput = document.getElementById("input-utterance");
     mainInput.value = prompt;
     runInitialTurn(prompt, { sourceEl: mainInput, fromForm: true });
@@ -9102,6 +9733,10 @@ function wireEvents() {
       openSettingsModal(true);
       return;
     }
+    if (action === "retry-v4-design") {
+      runDesignFromComposer();
+      return;
+    }
     executeFallbackOrRetry(action);
   });
 
@@ -9114,23 +9749,27 @@ function wireEvents() {
     runInitialTurn(null, { fromForm: true, ignoreTextDraft: true });
   });
   document.getElementById("btn-send-turn")?.addEventListener("click", () => {
+    if (typeof runDesignFromComposer === "function") {
+      runDesignFromComposer();
+      return;
+    }
     submitComposerText(document.getElementById("input-utterance"));
   });
   document.getElementById("input-utterance")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      submitComposerText(document.getElementById("input-utterance"));
-    }
+    handleComposerKeydown(e, document.getElementById("input-utterance"));
+  });
+  document.getElementById("input-utterance")?.addEventListener("compositionstart", () => {
+    state.composerComposing = true;
+  });
+  document.getElementById("input-utterance")?.addEventListener("compositionend", () => {
+    state.composerComposing = false;
   });
 
   document.getElementById("btn-agent-rail-send")?.addEventListener("click", () => {
     submitComposerText(document.getElementById("agent-rail-input"));
   });
   document.getElementById("agent-rail-input")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      submitComposerText(document.getElementById("agent-rail-input"));
-    }
+    handleComposerKeydown(e, document.getElementById("agent-rail-input"));
   });
 
   document.getElementById("quick-refine-bspqi")?.addEventListener("click", () => {
@@ -9190,6 +9829,9 @@ function wireEvents() {
   document.getElementById("btn-new-session")?.addEventListener("click", () => {
     resetProjectWorkspaceState({ silent: false });
   });
+  document.getElementById("btn-new-project")?.addEventListener("click", () => {
+    requestNewProject();
+  });
 
   document.getElementById("btn-dl-gb")?.addEventListener("click", () => downloadExportFile("construct.gb"));
   document.getElementById("btn-dl-ivt")?.addEventListener("click", downloadIvtSynthesisOrder);
@@ -9248,8 +9890,19 @@ function wireEvents() {
   });
   if (typeof document.addEventListener === "function") {
     document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && state.modelPickerOpen) {
+        e.preventDefault();
+        toggleModelPickerPopover(false);
+        return;
+      }
+      if (handleHistoryDrawerKeydown(e)) return;
       if ((e.metaKey || e.ctrlKey) && String(e.key || "").toLowerCase() === "k") {
         e.preventDefault();
+        const drawer = document.getElementById("history-drawer");
+        if (drawer && drawer.hidden === false) {
+          document.getElementById("history-search")?.focus?.();
+          return;
+        }
         if (state.activeTab === "studio") {
           document.getElementById("input-utterance")?.focus?.();
         } else {
@@ -9432,6 +10085,702 @@ function wireEvents() {
   });
 }
 
+const JOB_HISTORY_KEY = "mrnax_job_history_v4";
+const COMPOSER_DRAFT_KEY = "mrnax_composer_draft_v4";
+const CANONICAL_V4_MODALITIES = ["mrna", "sarna", "tarna", "circrna", "sirna", "sa_activating_rna", "grna"];
+const CANONICAL_V4_SCENARIOS = [
+  "in_vivo_car_t",
+  "neoantigen_vaccine",
+  "infectious_vaccine",
+  "in_vivo_tce",
+  "in_vivo_protein_secretion",
+  "in_vivo_protein_non_secretion",
+];
+const MODALITY_LABELS = {
+  mrna: "mRNA",
+  linear_mrna: "mRNA",
+  tarna: "taRNA",
+  sarna: "saRNA",
+  circrna: "circRNA",
+  sirna: "siRNA",
+  sa_activating_rna: "saActivatingRNA",
+  grna: "gRNA",
+};
+const EXTRA_MODALITIES = [];
+const SCENARIO_PRESETS = [
+  { id: "in_vivo_car_t", label: "in vivo CAR-T", modality: "in_vivo_car_t", cell: "primary_t_cell" },
+  { id: "in_vivo_tce", label: "in vivo TCE", modality: "in_vivo_tce", cell: "primary_t_cell" },
+  { id: "neoantigen_vaccine", label: "Neoantigen", modality: "neoantigen_vaccine", cell: "apc_dendritic" },
+  { id: "infectious_vaccine", label: "Infectious Vaccine", modality: "infectious_vaccine", cell: "dc_apc" },
+  { id: "in_vivo_protein_secretion", label: "Secreted Protein", modality: "in_vivo_protein_secretion", cell: "systemic_secretory" },
+  { id: "in_vivo_protein_non_secretion", label: "Intracellular", modality: "in_vivo_protein_non_secretion", cell: "pan_cell" },
+];
+
+function canonicalV4Modality(raw) {
+  const key = String(raw || "").trim().toLowerCase().replace(/-/g, "_").replace(/\s+/g, "_");
+  if (key === "linear_mrna" || key === "mrna") return "mrna";
+  if (key === "saactivatingrna" || key === "sa_activating_rna") return "sa_activating_rna";
+  if (CANONICAL_V4_MODALITIES.includes(key)) return key;
+  return "mrna";
+}
+
+function engineModalityFromCanonical(canonical) {
+  const key = canonicalV4Modality(canonical);
+  if (key === "mrna") return "linear_mrna";
+  if (key === "sarna" || key === "tarna" || key === "circrna") return key;
+  return "linear_mrna";
+}
+
+function persistComposerDraft(text) {
+  const value = String(text ?? "");
+  safeStorageSet("session", COMPOSER_DRAFT_KEY, value);
+}
+
+function restorePersistedComposerDraft() {
+  const saved = safeStorageGet("session", COMPOSER_DRAFT_KEY);
+  if (saved == null) return;
+  const utter = document.getElementById("input-utterance");
+  if (utter && !String(utter.value || "")) utter.value = saved;
+}
+
+function clearPersistedComposerDraft() {
+  safeStorageRemove("session", COMPOSER_DRAFT_KEY);
+}
+
+function formatGrnaEditingWindow(editing, nuclease) {
+  const edit = editing && typeof editing === "object" ? editing : {};
+  const nuc = String(edit.nuclease || nuclease || "SpCas9");
+  const cas12 = /cas12a|cpf1/i.test(nuc);
+  const start = edit.window_start_pam_distal ?? (cas12 ? 8 : 4);
+  const end = edit.window_end_pam_distal ?? (cas12 ? 13 : 8);
+  if (cas12) return `Cas12a 5'-PAM positions ${start}–${end}`;
+  return `SpCas9 PAM-distal positions ${start}–${end}`;
+}
+
+function buildV4FormulatePayload(prompt) {
+  const modality = canonicalV4Modality(state.uiModality || state.modality);
+  const scenario = state.scenario && CANONICAL_V4_SCENARIOS.includes(state.scenario) ? state.scenario : "";
+  const bits = [String(prompt || "").trim()];
+  if (modality) bits.push(`modality: ${modality}`);
+  if (scenario) bits.push(`scenario: ${scenario}`);
+  return { prompt_text: bits.filter(Boolean).join("\n") };
+}
+
+function buildV4ResearchPayload(formulated, prompt) {
+  return {
+    formulation: formulated && formulated.formulation ? formulated.formulation : null,
+    prompt_text: String(prompt || ""),
+    job_id: formulated && formulated.job_id ? formulated.job_id : null,
+    allow_network: false,
+  };
+}
+
+function extractDesignInputs(prompt) {
+  const compact = String(prompt || "").replace(/\s+/g, "");
+  const proteinEl = String(document.getElementById("input-protein")?.value || "").trim();
+  const modality = canonicalV4Modality(state.uiModality || state.modality);
+  const payload = {
+    modality,
+    scenario: state.scenario && CANONICAL_V4_SCENARIOS.includes(state.scenario) ? state.scenario : null,
+    prompt_text: String(prompt || "").slice(0, 8000),
+    seed: 42,
+    n_candidates: 6,
+  };
+  if (["mrna", "sarna", "tarna", "circrna"].includes(modality)) {
+    payload.protein = /^[ACDEFGHIKLMNPQRSTVWY]+$/i.test(compact) && compact.length >= 8
+      ? compact.toUpperCase()
+      : (proteinEl || FALLBACK_EGFP);
+  } else if (modality === "sirna") {
+    payload.target_rna = /^[ACGTUacgtu]+$/.test(compact) && compact.length >= 21
+      ? compact.toUpperCase().replace(/T/g, "U")
+      : "AUGGCCAAGUUGACCAGUGCCGUUCCGUGCUGACUCCCGAGGAAGUUUCCGCCAUUGCUAAGGAAAACAUCAAGAUCUUCUAA";
+  } else if (modality === "sa_activating_rna") {
+    const fallbackPromoter = `${"GCGCGCAATTCGCGATATCGCGAATATTCGCGCGATATCGCGATTAGCGC".repeat(7)}TATAAA`;
+    payload.promoter_dna = /^[ACGTUacgtu]+$/.test(compact) && compact.length >= 260
+      ? compact.toUpperCase().replace(/U/g, "T")
+      : fallbackPromoter;
+    payload.tss_index = Math.max(250, String(payload.promoter_dna || "").length);
+  } else if (modality === "grna") {
+    payload.genomic_dna = /^[ACGTUacgtu]+$/.test(compact) && compact.length >= 30
+      ? compact.toUpperCase().replace(/U/g, "T")
+      : "ATGCGTCGATGCTAGCTAGGCTAACCGGTTAACCGGTTACGTACGTACGTGGTTTATGCGATCGATCGGGAATCCGATCGATCGTAGCTAGCTAGGCCATGCGTCGATGCTAGCTAGGCTAACCGGTTAACCGGTTACGTACGTACGTGG";
+    payload.nuclease = "SpCas9";
+  }
+  return payload;
+}
+
+function historyDrawerFocusable() {
+  const drawer = document.getElementById("history-drawer");
+  if (!drawer) return [];
+  const nodes = [];
+  const closeBtn = document.getElementById("btn-close-history");
+  const search = document.getElementById("history-search");
+  if (closeBtn) nodes.push(closeBtn);
+  if (search) nodes.push(search);
+  if (typeof drawer.querySelectorAll === "function") {
+    drawer.querySelectorAll(".history-item, button, [href], input, select, textarea").forEach((el) => {
+      if (el && !nodes.includes(el)) nodes.push(el);
+    });
+  }
+  return nodes.filter((el) => el && el.disabled !== true && el.hidden !== true);
+}
+
+function mintJobId() {
+  const rand = Math.random().toString(36).slice(2, 8).toUpperCase();
+  return `MRX-${Date.now().toString(36).toUpperCase()}-${rand}`;
+}
+
+function readJobHistory() {
+  try {
+    const raw = safeStorageGet("local", JOB_HISTORY_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeJobHistory(rows) {
+  safeStorageSet("local", JOB_HISTORY_KEY, JSON.stringify(rows.slice(-200)));
+}
+
+function persistActiveJobSnapshot(turnResult = null, extras = {}) {
+  const jobId = extras.jobId || state.activeJobId || mintJobId();
+  state.activeJobId = jobId;
+  const history = readJobHistory();
+  const existing = history.find((row) => row.jobId === jobId);
+  const snapshot = {
+    jobId,
+    projectId: extras.projectId || state.projectId,
+    parentJobId: state.parentJobId || null,
+    createdAt: existing?.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    prompt: String(extras.prompt ?? state.submittedPrompt ?? ""),
+    modality: state.uiModality || state.modality,
+    scenario: state.scenario || "",
+    candidates: (state.candidates || []).map((c) => ({
+      bundle_id: c.bundle_id,
+      label: c.display_label || c.bundle_id,
+    })),
+    trajectory: state.intentHistory || [],
+    turnStatus: turnResult?.status || state.activeIntentStatus || "",
+  };
+  const next = existing
+    ? history.map((row) => (row.jobId === jobId ? { ...row, ...snapshot, createdAt: row.createdAt } : row))
+    : [...history, snapshot];
+  writeJobHistory(next);
+  const jobEl = document.getElementById("txt-active-job-id");
+  if (jobEl) jobEl.textContent = jobId;
+  renderHistoryList();
+}
+
+function closeHistoryDrawer({ restoreFocus = false } = {}) {
+  const drawer = document.getElementById("history-drawer");
+  const backdrop = document.getElementById("history-backdrop");
+  if (drawer) drawer.hidden = true;
+  if (backdrop) backdrop.hidden = true;
+  if (restoreFocus) {
+    const trigger = document.getElementById("btn-open-history");
+    if (trigger && typeof trigger.focus === "function") trigger.focus();
+  }
+}
+
+function openHistoryDrawer() {
+  const drawer = document.getElementById("history-drawer");
+  const backdrop = document.getElementById("history-backdrop");
+  if (drawer) drawer.hidden = false;
+  if (backdrop) backdrop.hidden = false;
+  renderHistoryList();
+  const search = document.getElementById("history-search");
+  if (search && typeof search.focus === "function") search.focus();
+  else if (drawer && typeof drawer.focus === "function") drawer.focus();
+}
+
+function restoreHistoryJob(jobId) {
+  const row = readJobHistory().find((item) => item.jobId === jobId);
+  if (!row) return false;
+  if (!confirmDiscardUnsentWork("Discard the unsent draft and restore this history item?")) return false;
+  resetProjectWorkspaceState({ silent: true });
+  state.projectId = row.projectId || state.projectId;
+  restoreEditableComposerDraft(row.prompt || "");
+  closeHistoryDrawer({ restoreFocus: true });
+  return true;
+}
+
+function handleHistoryDrawerKeydown(event) {
+  const drawer = document.getElementById("history-drawer");
+  if (!event || !drawer || drawer.hidden) return false;
+  if (event.key === "Escape") {
+    if (typeof event.preventDefault === "function") event.preventDefault();
+    closeHistoryDrawer({ restoreFocus: true });
+    return true;
+  }
+  if (event.key === "Tab") {
+    const nodes = historyDrawerFocusable();
+    if (!nodes.length) return false;
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !nodes.includes(active))) {
+      if (typeof event.preventDefault === "function") event.preventDefault();
+      last.focus?.();
+      return true;
+    }
+    if (!event.shiftKey && (active === last || !nodes.includes(active))) {
+      if (typeof event.preventDefault === "function") event.preventDefault();
+      first.focus?.();
+      return true;
+    }
+  }
+  return false;
+}
+
+function sealHiddenCompatControls() {
+  const vault = document.getElementById("compat-vault");
+  if (vault) {
+    vault.setAttribute?.("inert", "");
+    vault.setAttribute?.("aria-hidden", "true");
+    if (typeof vault.querySelectorAll === "function") {
+      vault.querySelectorAll("select, input, textarea, button, a").forEach((el) => {
+        el.tabIndex = -1;
+        el.setAttribute?.("tabindex", "-1");
+        el.setAttribute?.("aria-hidden", "true");
+      });
+    }
+  }
+  const hiddenSelects = [];
+  const modelSel = document.getElementById("sel-llm-model");
+  if (modelSel) hiddenSelects.push(modelSel);
+  if (typeof document.querySelectorAll === "function") {
+    document.querySelectorAll("select[hidden], select.sr-compat-select").forEach((el) => hiddenSelects.push(el));
+  }
+  hiddenSelects.forEach((el) => {
+    el.tabIndex = -1;
+    el.setAttribute?.("tabindex", "-1");
+    el.setAttribute?.("aria-hidden", "true");
+  });
+}
+
+function renderHistoryList() {
+  const host = document.getElementById("history-list");
+  if (!host) return;
+  const q = String(document.getElementById("history-search")?.value || "").trim().toLowerCase();
+  const rows = readJobHistory()
+    .filter((row) => !q || String(row.jobId).toLowerCase().includes(q) || String(row.prompt || "").toLowerCase().includes(q))
+    .slice()
+    .reverse();
+  host.innerHTML = rows
+    .map(
+      (row) =>
+        `<button type="button" class="history-item" tabindex="0" data-job-id="${escapeHtml(row.jobId)}"><div class="mono">${escapeHtml(row.jobId)}</div><div class="meta-muted">${escapeHtml(row.modality || "")} · ${escapeHtml(row.updatedAt || "")}</div></button>`
+    )
+    .join("");
+}
+
+function renderAttachmentChips() {
+  const host = document.getElementById("attachment-chips");
+  if (!host) return;
+  host.innerHTML = (state.attachments || [])
+    .map((item, idx) => `<span class="attach-chip active" data-attach-idx="${idx}">${escapeHtml(item.label)}</span>`)
+    .join("");
+}
+
+function looksLikeSequence(text) {
+  const compact = String(text || "").replace(/\s+/g, "");
+  return compact.length >= 8 && /^[ACGTUacgtu]+$/.test(compact) || (compact.length >= 8 && /^[ACDEFGHIKLMNPQRSTVWY]+$/i.test(compact));
+}
+
+function syncComposerToEngine() {
+  const raw = String(document.getElementById("input-utterance")?.value || "").trim();
+  const protEl = document.getElementById("input-protein");
+  if (!raw || !protEl) return;
+  const compact = raw.replace(/\s+/g, "");
+  if (/^[ACDEFGHIKLMNPQRSTVWY]+$/i.test(compact) && compact.length >= 8) {
+    protEl.value = compact.toUpperCase();
+    state.userEditedProtein = true;
+  }
+}
+
+function contractEnum(schema, field) {
+  const values = window.MRNAX_CONTRACTS?.schemas?.[schema]?.properties?.[field]?.enum;
+  return Array.isArray(values) ? Array.from(values) : [];
+}
+
+function renderModalityAndScenarioPills() {
+  const modalityHost = document.getElementById("modality-pills");
+  const scenarioHost = document.getElementById("scenario-pills");
+  if (modalityHost) {
+    const pills = CANONICAL_V4_MODALITIES.map((id) => ({
+      id,
+      label: MODALITY_LABELS[id] || id,
+      rnaFormat: engineModalityFromCanonical(id),
+    }));
+    const active = canonicalV4Modality(state.uiModality || "mrna");
+    modalityHost.innerHTML = pills
+      .map(
+        (pill) =>
+          `<button type="button" class="pill modality-opt${active === pill.id ? " active" : ""}" data-modality="${escapeHtml(pill.rnaFormat)}" data-ui-modality="${escapeHtml(pill.id)}">${escapeHtml(pill.label)}</button>`
+      )
+      .join("");
+  }
+  if (scenarioHost) {
+    scenarioHost.innerHTML = SCENARIO_PRESETS
+      .map(
+        (pill) =>
+          `<button type="button" class="pill${state.scenario === pill.id ? " active" : ""}" data-scenario="${escapeHtml(pill.id)}" data-modality="${escapeHtml(pill.modality)}" data-cell="${escapeHtml(pill.cell)}">${escapeHtml(pill.label)}</button>`
+      )
+      .join("");
+  }
+}
+
+function setProgressStep(step, status) {
+  document.querySelectorAll?.("#job-progress .progress-step").forEach((el) => {
+    if (el.dataset.step === step) {
+      el.classList.toggle("active", status === "active");
+      el.classList.toggle("done", status === "done");
+      el.classList.toggle("error", status === "error");
+    }
+  });
+}
+
+async function tryV4FormulateResearch(prompt, run = {}) {
+  const toggle = document.getElementById("chk-formulate-research");
+  if (!toggle || !toggle.checked) return null;
+  const myEpoch = run.myEpoch;
+  const controller = run.controller;
+  setProgressStep("formulate", "active");
+  try {
+    markDesignRunIssuedRequest();
+    const formulated = await apiFetch("/v1/v4/formulate", {
+      method: "POST",
+      signal: controller?.signal,
+      body: JSON.stringify(buildV4FormulatePayload(prompt)),
+    });
+    if (!isCurrentRun(myEpoch, controller)) return { aborted: true };
+    setProgressStep("formulate", "done");
+    setProgressStep("research", "active");
+    markDesignRunIssuedRequest();
+    try {
+      const researched = await apiFetch("/v1/v4/research", {
+        method: "POST",
+        signal: controller?.signal,
+        body: JSON.stringify(buildV4ResearchPayload(formulated, prompt)),
+      });
+      if (!isCurrentRun(myEpoch, controller)) return { aborted: true };
+      setProgressStep("research", "done");
+      return { formulated, researched };
+    } catch (err) {
+      if (!isCurrentRun(myEpoch, controller)) return { aborted: true };
+      setProgressStep("formulate", "done");
+      setProgressStep("research", "error");
+      return { failed: true, error: err, formulated };
+    }
+  } catch (err) {
+    if (!isCurrentRun(myEpoch, controller)) return { aborted: true };
+    setProgressStep("formulate", "error");
+    setProgressStep("research", "pending");
+    return { failed: true, error: err };
+  }
+}
+
+function renderV4ResultsWorkspace() {
+  const cand = (state.candidates || []).find((c) => c.bundle_id === state.selectedBundleId) || state.candidates?.[0];
+  const rationale = document.getElementById("design-rationale");
+  if (rationale) {
+    const rules = cand?.rule_evaluations || cand?.design_rationale || [];
+    rationale.innerHTML = Array.isArray(rules) && rules.length
+      ? `<ul>${rules.slice(0, 12).map((r) => `<li>${escapeHtml(r.reason || r.rule_id || JSON.stringify(r))}</li>`).join("")}</ul>`
+      : `<div class="meta-muted">${escapeHtml(cand?.strategy || cand?.track || "Pareto candidate")}</div>`;
+  }
+  const table = document.getElementById("candidate-parameter-table");
+  if (table && cand) {
+    const metrics = cand.metrics || cand.biophysical_metrics || {};
+    const rows = [
+      ["MFE", metrics.cds_mean_window_mfe ?? cand.mfe ?? metrics.mfe],
+      ["P_unp(AUG)", metrics.kozak_unpaired_prob],
+      ["GC", metrics.cds_gc_fraction ?? cand.gc ?? metrics.gc],
+      ["CAI", metrics.cai ?? cand.cai],
+      ["Stage 0", cand.stage0_gate || cand.stage0 || state.systemStatus?.default_profile || ""],
+    ];
+    if ((cand.modality || state.uiModality) === "grna" || cand.editing || metrics.editing) {
+      rows.push(["Editing window", formatGrnaEditingWindow(cand.editing || metrics.editing, cand.nuclease || metrics.nuclease)]);
+      rows.push(["Strand", cand.strand || metrics.strand || ""]);
+      rows.push(["Coordinates", `${cand.genomic_start ?? metrics.genomic_start ?? "?"}–${cand.genomic_end ?? metrics.genomic_end ?? "?"}`]);
+    }
+    table.innerHTML = rows.map(([k, v]) => `<tr><th>${escapeHtml(k)}</th><td class="mono">${escapeHtml(v ?? "N/A")}</td></tr>`).join("");
+  }
+  const traj = document.getElementById("optimization-trajectory");
+  if (traj) {
+    const live = Array.isArray(cand?.optimization_trajectory) ? cand.optimization_trajectory : [];
+    if (live.length) {
+      traj.innerHTML = live.map((step) => `<li><strong>${escapeHtml(step.stage || "step")}</strong> · ${escapeHtml(step.action || "")} · ${escapeHtml(step.delta_summary || "")}</li>`).join("");
+    } else {
+      const steps = ["Step 0", "Stage 0", "Search", "Repair", "Audit"];
+      traj.innerHTML = steps.map((label, idx) => `<li><strong>${escapeHtml(label)}</strong> · rev ${escapeHtml(state.activeVersion || 0)} · step ${idx}</li>`).join("");
+    }
+  }
+}
+
+function switchInspectorTab(tab) {
+  ["sequence", "parameters", "trajectory", "export"].forEach((name) => {
+    const pane = document.getElementById(`inspector-pane-${name}`);
+    if (pane) pane.hidden = name !== tab;
+  });
+  document.querySelectorAll?.(".inspector-tab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.inspectorTab === tab);
+  });
+}
+
+async function runDesignFromComposer() {
+  const submittedPrompt = String(document.getElementById("input-utterance")?.value || "").trim();
+  if (!submittedPrompt) {
+    unlockComposerInputs();
+    return;
+  }
+  const { controller, myEpoch } = beginDesignRun();
+  syncComposerToEngine();
+  state.submittedPrompt = submittedPrompt;
+  const jobId = mintJobId();
+  state.activeJobId = jobId;
+  persistActiveJobSnapshot(null, { prompt: submittedPrompt, jobId, projectId: state.projectId });
+  const formulate = await tryV4FormulateResearch(submittedPrompt, { controller, myEpoch });
+  if (!isCurrentRun(myEpoch, controller) || formulate?.aborted) return;
+  if (formulate?.failed) {
+    persistActiveJobSnapshot({ status: "failed" }, { prompt: submittedPrompt, jobId, projectId: state.projectId });
+    surfaceV4DesignError(formulate.error, submittedPrompt);
+    return;
+  }
+  if (formulate) {
+    try {
+      markDesignRunIssuedRequest();
+      const designed = await apiFetch("/v1/v4/design", {
+        method: "POST",
+        signal: controller?.signal,
+        body: JSON.stringify({
+          ...extractDesignInputs(submittedPrompt),
+          job_id: formulate?.formulated?.job_id || formulate?.researched?.job_id || null,
+        }),
+      });
+      if (!isCurrentRun(myEpoch, controller)) return;
+      if (designed && Array.isArray(designed.candidates) && designed.candidates.length) {
+        state.candidates = designed.candidates.map((c) => ({
+          ...c,
+          bundle_id: c.candidate_id || c.bundle_id,
+          display_label: c.candidate_id || c.pareto_profile,
+        }));
+        state.selectedBundleId = state.candidates[0]?.bundle_id || null;
+        state.v4DesignJobId = designed.job_id;
+        setStudioState("active");
+        setProgressStep("optimize", "done");
+        setProgressStep("audit", "done");
+        persistActiveJobSnapshot({ status: "completed" }, { prompt: submittedPrompt, jobId: designed.job_id || jobId, projectId: state.projectId });
+        if (typeof renderCandidates === "function") renderCandidates();
+        renderV4ResultsWorkspace();
+        return;
+      }
+    } catch (err) {
+      if (!isCurrentRun(myEpoch, controller)) return;
+      persistActiveJobSnapshot({ status: "failed" }, { prompt: submittedPrompt, jobId, projectId: state.projectId });
+      surfaceV4DesignError(err, submittedPrompt);
+      return;
+    }
+  }
+  const workbench = window.MRNAX_WORKBENCH;
+  if (document.getElementById("chk-formulate-research")?.checked && workbench) {
+    try {
+      await workbench.issueBackendPreflight();
+      if (!isCurrentRun(myEpoch, controller)) return;
+      await workbench.confirmBackendPreflight();
+      if (!isCurrentRun(myEpoch, controller)) return;
+      setProgressStep("audit", "active");
+      await workbench.submitDagExecution();
+      if (!isCurrentRun(myEpoch, controller)) return;
+    } catch (err) {
+      if (!isCurrentRun(myEpoch, controller)) return;
+      const status = Number(err && err.status);
+      if (status >= 400 || status === 0) {
+        setProgressStep("audit", "error");
+        persistActiveJobSnapshot({ status: "failed" }, { prompt: submittedPrompt, jobId, projectId: state.projectId });
+        surfaceV4DesignError(err, submittedPrompt);
+        return;
+      }
+    }
+  }
+  if (!isCurrentRun(myEpoch, controller)) return;
+  if (state.designRunIssuedRequest === true) setStudioState("active");
+  setProgressStep("optimize", "active");
+  let turnOk = false;
+  try {
+    turnOk = await submitComposerText(null, { submittedPrompt, myEpoch, controller });
+  } catch (err) {
+    if (!isCurrentRun(myEpoch, controller)) return;
+    setProgressStep("optimize", "error");
+    persistActiveJobSnapshot({ status: "failed" }, { prompt: submittedPrompt, jobId, projectId: state.projectId });
+    surfaceV4DesignError(err, submittedPrompt);
+    return;
+  }
+  if (!isCurrentRun(myEpoch, controller)) return;
+  if (!turnOk || state.lastFailedTurn || state.designRunIssuedRequest !== true) {
+    if (state.designRunIssuedRequest === true) setProgressStep("optimize", "error");
+    else {
+      setProgressStep("optimize", "pending");
+      setProgressStep("audit", "pending");
+    }
+    persistActiveJobSnapshot({ status: "failed" }, { prompt: submittedPrompt, jobId, projectId: state.projectId });
+    restoreEditableComposerDraft(submittedPrompt, { onlyIfUnchangedFrom: submittedPrompt });
+    if (state.designRunIssuedRequest !== true) setStudioState("empty");
+    return;
+  }
+  setProgressStep("optimize", "done");
+  setProgressStep("audit", "done");
+  persistActiveJobSnapshot({ status: "completed" }, { prompt: submittedPrompt, jobId, projectId: state.projectId });
+  renderV4ResultsWorkspace();
+}
+
+function startVoiceCapture(targetId) {
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) return;
+  stopActiveSpeechRecognition();
+  const myEpoch = state.runEpoch;
+  const rec = new Speech();
+  rec.lang = "en-US";
+  rec.onresult = (ev) => {
+    if (myEpoch !== state.runEpoch) return;
+    const text = ev.results?.[0]?.[0]?.transcript || "";
+    const el = document.getElementById(targetId);
+    if (el && text) el.value = `${el.value ? `${el.value} ` : ""}${text}`;
+  };
+  state.activeSpeechRecognition = rec;
+  rec.start();
+}
+
+function initV4MinimalUi() {
+  if (!state.uiModality) state.uiModality = "mrna";
+  restorePersistedComposerDraft();
+  if (typeof apiFetch === "function") {
+    apiFetch("/v1/v4/catalog").then((catalog) => {
+      if (catalog && Array.isArray(catalog.modalities)) state.v4Catalog = catalog;
+    }).catch(() => {});
+  }
+  renderModalityAndScenarioPills();
+  renderHistoryList();
+  renderAttachmentChips();
+  sealHiddenCompatControls();
+  document.getElementById("modality-pills")?.addEventListener("click", (e) => {
+    const btn = e.target?.closest?.("[data-ui-modality]");
+    if (!btn) return;
+    state.uiModality = btn.dataset.uiModality;
+    setModality(btn.dataset.modality);
+    const rnaSel = document.getElementById("sel-rna-format");
+    if (rnaSel) rnaSel.value = btn.dataset.modality;
+    renderModalityAndScenarioPills();
+  });
+  document.getElementById("scenario-pills")?.addEventListener("click", (e) => {
+    const btn = e.target?.closest?.("[data-scenario]");
+    if (!btn) return;
+    state.scenario = btn.dataset.scenario;
+    const modSel = document.getElementById("sel-therapeutic-modality");
+    const cellSel = document.getElementById("sel-cell-type");
+    if (modSel) modSel.value = btn.dataset.modality;
+    if (cellSel) cellSel.value = btn.dataset.cell;
+    renderModalityAndScenarioPills();
+  });
+  document.getElementById("btn-attach-voice")?.addEventListener("click", () => startVoiceCapture("input-utterance"));
+  document.getElementById("btn-finetune-voice")?.addEventListener("click", () => startVoiceCapture("inp-refine"));
+  document.getElementById("btn-finetune")?.addEventListener("click", async () => {
+    const text = String(document.getElementById("inp-refine")?.value || "").trim();
+    if (!text) return;
+    const parentId = state.v4DesignJobId || state.activeJobId;
+    state.parentJobId = parentId;
+    if (parentId && String(parentId).startsWith("MRX-") === false && state.v4DesignJobId) {
+      try {
+        const child = await apiFetch(`/v1/v4/jobs/${encodeURIComponent(state.v4DesignJobId)}/finetune`, {
+          method: "POST",
+          body: JSON.stringify({ mode: "by_prompts", by_prompts: { text }, notes: text }),
+        });
+        state.activeJobId = child.job_id;
+        if (child.pareto_candidates) {
+          state.candidates = child.pareto_candidates.map((c) => ({ ...c, bundle_id: c.candidate_id || c.bundle_id }));
+        }
+        renderV4ResultsWorkspace();
+        return;
+      } catch (err) {
+        surfaceV4DesignError(err, text);
+        return;
+      }
+    }
+    if (state.v4DesignJobId) {
+      try {
+        const child = await apiFetch(`/v1/v4/jobs/${encodeURIComponent(state.v4DesignJobId)}/finetune`, {
+          method: "POST",
+          body: JSON.stringify({ mode: "by_prompts", by_prompts: { text }, notes: text }),
+        });
+        state.activeJobId = child.job_id;
+        if (child.pareto_candidates) {
+          state.candidates = child.pareto_candidates.map((c) => ({ ...c, bundle_id: c.candidate_id || c.bundle_id }));
+        }
+        renderV4ResultsWorkspace();
+        return;
+      } catch (err) {
+        surfaceV4DesignError(err, text);
+        return;
+      }
+    }
+    state.activeJobId = mintJobId();
+    runRefineTurn(null, text, { sourceEl: document.getElementById("inp-refine") });
+  });
+  document.getElementById("btn-copy-sequence")?.addEventListener("click", async () => {
+    const seq = document.getElementById("seg-inspector")?.textContent || "";
+    if (seq && navigator.clipboard) await navigator.clipboard.writeText(seq);
+  });
+  document.querySelectorAll?.(".inspector-tab").forEach((btn) => {
+    btn.addEventListener("click", () => switchInspectorTab(btn.dataset.inspectorTab));
+  });
+  document.getElementById("btn-open-history")?.addEventListener("click", () => {
+    openHistoryDrawer();
+  });
+  document.getElementById("btn-close-history")?.addEventListener("click", () => closeHistoryDrawer({ restoreFocus: true }));
+  document.getElementById("history-backdrop")?.addEventListener("click", () => closeHistoryDrawer({ restoreFocus: true }));
+  document.getElementById("history-search")?.addEventListener("input", renderHistoryList);
+  document.getElementById("history-list")?.addEventListener("click", (e) => {
+    const btn = e.target?.closest?.("[data-job-id]");
+    if (!btn) return;
+    restoreHistoryJob(btn.dataset.jobId);
+  });
+  document.getElementById("history-drawer")?.addEventListener("keydown", handleHistoryDrawerKeydown);
+  ["input-attach-image", "input-attach-audio", "input-attach-wetlab", "input-finetune-image", "input-finetune-wetlab"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("change", (e) => {
+      const file = e.target?.files?.[0];
+      state.attachments = (state.attachments || []).filter((item) => item.kind !== id);
+      if (!file) {
+        renderAttachmentChips();
+        return;
+      }
+      state.attachments = [...state.attachments, { label: file.name, kind: id }];
+      if (id.includes("wetlab")) {
+        const myEpoch = state.runEpoch;
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (myEpoch !== state.runEpoch) return;
+          const wet = document.getElementById("wetlab-input");
+          if (wet) wet.value = String(reader.result || "");
+        };
+        if (typeof reader.readAsText === "function") reader.readAsText(file);
+        else if (typeof reader.readAsDataURL === "function") reader.readAsDataURL(file);
+      }
+      renderAttachmentChips();
+    });
+  });
+  document.getElementById("input-utterance")?.addEventListener("input", () => {
+    persistComposerDraft(document.getElementById("input-utterance")?.value || "");
+  });
+  window.addEventListener?.("resize", () => {
+    clampModelPickerPopover();
+    syncModelTriggerButton();
+  });
+  window.addEventListener?.("mrnax-contracts-ready", renderModalityAndScenarioPills);
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   applyContractMetricRegistry();
   if (typeof window !== "undefined") {
@@ -9439,6 +10788,7 @@ document.addEventListener("DOMContentLoaded", () => {
     window.addEventListener("mrnax-contracts-ready", applyContractMetricRegistry);
   }
   initConfig();
+  applyDefaultComplianceTrack("commercial_clean");
   setStudioState("empty");
   switchCanvasTab("overview");
   switchDataHubSubtab("apis");
@@ -9448,6 +10798,7 @@ document.addEventListener("DOMContentLoaded", () => {
   syncModelTriggerButton();
   updateHeroPulseCounts();
   wireEvents();
+  initV4MinimalUi();
   const inputProt = document.getElementById("input-protein");
   if (inputProt) {
     inputProt.value = FALLBACK_EGFP;

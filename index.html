@@ -1,25 +1,359 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="light">
+<html lang="en" data-theme="light" data-mrnax-ui="v4-minimal">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>mRNAx v4.0 · AI-Native Agentic RNA Workbench</title>
+    <meta name="mrnax-ui-revision" content="v4-minimal" />
+    <title>mRNAx</title>
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d4ed8'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-weight='700' font-size='15' fill='white'%3EmR%3C/text%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f766e'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='sans-serif' font-weight='700' font-size='13' fill='white'%3EmR%3C/text%3E%3C/svg%3E"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./styles.css?v=5.0.0" />
+    <link rel="stylesheet" href="./styles.css?v=v4-minimal" />
   </head>
   <body>
+    <div class="app-shell" id="app-shell" data-rail-collapsed="true" data-active-tab="studio">
+      <header class="top-bar">
+        <div class="brand-lockup">
+          <span class="wordmark">mRNAx</span>
+          <span class="top-status" title="Gateway status">
+            <span class="dot" id="dot-gateway"></span>
+            <span class="mono status-text" id="txt-gateway">Checking gateway</span>
+          </span>
+        </div>
+        <div class="top-actions">
+<div class="model-picker-wrap" id="model-picker-wrap">
+                      <button
+                        type="button"
+                        class="btn-model-picker mono"
+                        id="btn-model-picker"
+                        aria-haspopup="dialog"
+                        aria-expanded="false"
+                        title="点击搜索、切换全平台模型或输入自定义 Model ID"
+                      >
+                        <span class="mp-btn-dot" id="mp-btn-dot"></span>
+                        <span class="mp-btn-label" id="mp-btn-label">DeepSeek · deepseek-flash</span>
+                        <span class="mp-btn-caret">▾</span>
+                      </button>
+
+                      <!-- Synced hidden-accessible <select> for full compatibility & optgroup parity -->
+                      <select id="sel-llm-model" class="sr-compat-select mono" aria-label="Agent 模型选择" tabindex="-1" aria-hidden="true">
+                        <optgroup label="DeepSeek">
+                          <option value="deepseek::deepseek-flash" selected>deepseek-flash (极速)</option>
+                          <option value="deepseek::deepseek-v4-pro">deepseek-v4-pro (深度推理)</option>
+                          <option value="deepseek::deepseek-chat">deepseek-chat</option>
+                          <option value="deepseek::deepseek-reasoner">deepseek-reasoner</option>
+                        </optgroup>
+                        <optgroup label="OpenAI">
+                          <option value="openai::gpt-6.2-sol-healthcare">gpt-6.2-sol-healthcare (推荐默认)</option>
+                          <option value="openai::gpt-6.2-sol">gpt-6.2-sol</option>
+                          <option value="openai::gpt-6.1-sol">gpt-6.1-sol</option>
+                          <option value="openai::gpt-5.6-sol">gpt-5.6-sol</option>
+                          <option value="openai::gpt-6.2-astra">gpt-6.2-astra (深度推理)</option>
+                          <option value="openai::gpt-6-astra">gpt-6-astra</option>
+                          <option value="openai::gpt-5.5">gpt-5.5</option>
+                          <option value="openai::gpt-5.4">gpt-5.4</option>
+                          <option value="openai::gpt-4.1">gpt-4.1</option>
+                          <option value="openai::gpt-4.1-mini">gpt-4.1-mini</option>
+                        </optgroup>
+                        <optgroup label="Kimi">
+                          <option value="kimi::kimi-k3.1-pro">kimi-k3.1-pro</option>
+                          <option value="kimi::kimi-k3">kimi-k3</option>
+                          <option value="kimi::moonshot-v1-32k">moonshot-v1-32k</option>
+                        </optgroup>
+                        <optgroup label="Qwen">
+                          <option value="qwen::qwen4-max">qwen4-max</option>
+                          <option value="qwen::qwen4-plus">qwen4-plus</option>
+                          <option value="qwen::qwen3.8-max">qwen3.8-max</option>
+                          <option value="qwen::qwen-plus">qwen-plus</option>
+                        </optgroup>
+                        <optgroup label="Gemini">
+                          <option value="gemini::gemini-4-neon">gemini-4-neon</option>
+                          <option value="gemini::gemini-4-carbon">gemini-4-carbon</option>
+                          <option value="gemini::gemini-4-hydrogen">gemini-4-hydrogen</option>
+                          <option value="gemini::gemini-4-argon">gemini-4-argon</option>
+                          <option value="gemini::gemini-2.5-flash">gemini-2.5-flash</option>
+                        </optgroup>
+                        <optgroup label="Z.AI">
+                          <option value="zai::glm-5.4">glm-5.4</option>
+                          <option value="zai::glm-5-plus">glm-5-plus</option>
+                          <option value="zai::glm-4.7">glm-4.7</option>
+                        </optgroup>
+                        <optgroup label="Anthropic">
+                          <option value="anthropic::claude-opus-4-6">claude-opus-4-6</option>
+                          <option value="anthropic::claude-sonnet-4-6">claude-sonnet-4-6</option>
+                        </optgroup>
+                      </select>
+
+                      <!-- Rich Searchable Model Picker Popover -->
+                      <div class="model-picker-popover" id="model-picker-popover" role="dialog" aria-label="全平台模型选择器" hidden>
+                        <div class="mp-pop-head">
+                          <input
+                            type="search"
+                            id="model-picker-search"
+                            class="ctrl-input mono"
+                            placeholder="Search models or providers"
+                          />
+                          <button type="button" class="btn-ghost mono" id="btn-model-picker-refresh" title="Refresh live model catalog">
+                            Refresh
+                          </button>
+                        </div>
+                        <div class="mp-prov-chips" id="model-picker-prov-chips"></div>
+                        <div class="mp-list" id="model-picker-list"></div>
+                        <div class="mp-custom-bar">
+                          <select id="model-picker-custom-provider" class="ctrl-select mono" aria-label="自定义模型所属平台">
+                            <option value="openai">OpenAI</option>
+                            <option value="gemini">Gemini</option>
+                            <option value="zai">Z.AI</option>
+                            <option value="qwen">Qwen</option>
+                            <option value="deepseek">DeepSeek</option>
+                            <option value="kimi">Kimi</option>
+                            <option value="anthropic">Anthropic</option>
+                          </select>
+                          <input
+                            type="text"
+                            id="model-picker-custom-id"
+                            class="ctrl-input mono"
+                            placeholder="输入任意自定义 Model ID..."
+                          />
+                          <button type="button" class="btn-primary btn-compact" id="btn-model-picker-apply">
+                            使用
+                          </button>
+                        </div>
+                        <div id="model-picker-err" class="mono" style="color:var(--err);font-size:11.5px;" hidden></div>
+                      </div>
+                    </div>
+          <button type="button" class="btn-ghost" id="btn-new-project">New</button>
+          <button type="button" class="btn-ghost" id="btn-open-history">History</button>
+          <button type="button" class="btn-ghost" id="btn-open-settings">Settings</button>
+        </div>
+      </header>
+
+      <main class="workspace" id="workspace-root">
+        <section id="banner-notes" class="notice-banner" role="status" aria-live="polite" hidden></section>
+        <section id="banner-storage" class="notice-banner warn" role="status" aria-live="polite" hidden></section>
+
+        <div class="tab-view" id="view-studio" data-studio-state="empty">
+          <section class="landing" id="landing-composer" aria-label="Design composer">
+            <h1>Design RNA</h1>
+            <div class="pill-row" id="modality-pills" role="group" aria-label="Modality"></div>
+            <div class="pill-row" id="scenario-pills" role="group" aria-label="Scenario"></div>
+
+            <div class="composer-card" id="hero-composer-shell">
+              <textarea
+                id="input-utterance"
+                class="hero-textarea"
+                rows="5"
+                aria-label="Prompt or sequence"
+                placeholder="Protein sequence, RNA sequence, or design request"
+              ></textarea>
+              <div class="composer-toolbar">
+                <div class="attach-row">
+                  <button type="button" class="attach-chip" id="btn-attach-voice">Voice</button>
+                  <label class="attach-chip" for="input-attach-audio">Audio
+                    <input id="input-attach-audio" class="file-input-native" type="file" accept="audio/*" />
+                  </label>
+                  <label class="attach-chip" for="input-attach-image">Image
+                    <input id="input-attach-image" class="file-input-native" type="file" accept="image/*" />
+                  </label>
+                  <label class="attach-chip" for="input-attach-wetlab">Wet-lab
+                    <input id="input-attach-wetlab" class="file-input-native" type="file" accept=".csv,.json,application/json,text/csv" />
+                  </label>
+                  <div class="attach-row" id="attachment-chips"></div>
+                </div>
+                <div class="attach-row">
+                  <label class="formulate-toggle">
+                    <input type="checkbox" id="chk-formulate-research" />
+                    Formulate &amp; Research
+                  </label>
+                  <button type="button" class="btn-primary" id="btn-send-turn">Design</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="results-workspace" id="results-workspace" hidden>
+            <div class="progress-bar" id="job-progress" aria-label="Job progress">
+              <div class="progress-step" data-step="formulate">Formulate</div>
+              <div class="progress-step" data-step="research">Research</div>
+              <div class="progress-step" data-step="optimize">Optimize</div>
+              <div class="progress-step" data-step="audit">Audit</div>
+            </div>
+            <div class="tool-chips" id="tool-call-chips"></div>
+            <div class="mono meta-muted" id="txt-active-job-id"></div>
+
+            <div class="results-grid">
+              <section class="panel-surface" id="panel-pareto-explorer">
+                <div class="panel-head">
+                  <h2 class="panel-title" id="pareto-plot-title">Pareto frontier</h2>
+                  <select id="sel-pareto-axes" class="ctrl-select" hidden tabindex="-1" aria-hidden="true"></select>
+                </div>
+                <div class="svg-wrap" id="pareto-svg-wrap"></div>
+                <div class="panel-head" style="margin-top:12px;">
+                  <h2 class="panel-title" id="txt-cand-count">0 candidates</h2>
+                </div>
+                <table class="data-table" id="cand-table">
+                  <thead>
+                    <tr id="cand-thead-row">
+                      <th data-sort="rank">Rank</th>
+                      <th data-sort="label">Candidate</th>
+                      <th data-sort="gc" class="num-col">GC</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cand-tbody"></tbody>
+                </table>
+              </section>
+
+              <section class="panel-surface" id="selected-candidate-inspector">
+                <div class="panel-head">
+                  <h2 class="panel-title mono" id="txt-selected-bundle">No candidate selected</h2>
+                  <label id="chain-picker" class="mono" hidden>
+                    <select id="inspect-chain" class="ctrl-select"></select>
+                  </label>
+                </div>
+                <div class="inspector-tabs" role="tablist">
+                  <button type="button" class="inspector-tab active" data-inspector-tab="sequence">Sequence &amp; Rationale</button>
+                  <button type="button" class="inspector-tab" data-inspector-tab="parameters">Parameters</button>
+                  <button type="button" class="inspector-tab" data-inspector-tab="trajectory">Trajectory</button>
+                  <button type="button" class="inspector-tab" data-inspector-tab="export">Export</button>
+                </div>
+
+                <div class="inspector-pane" id="inspector-pane-sequence">
+                  <div class="sequence-viewer mono" id="seg-inspector"></div>
+                  <div class="panel-head" style="margin-top:10px;">
+                    <strong>Why this sequence</strong>
+                    <button type="button" class="btn-ghost" id="btn-copy-sequence">Copy</button>
+                  </div>
+                  <div id="design-rationale"></div>
+                  <div class="enzyme-rail mono" id="enzyme-clearance-rail"></div>
+                </div>
+
+                <div class="inspector-pane" id="inspector-pane-parameters" hidden>
+                  <table class="param-table" id="candidate-parameter-table"></table>
+                  <div class="metrics-explorer-root" id="metrics-explorer-root"></div>
+                </div>
+
+                <div class="inspector-pane" id="inspector-pane-trajectory" hidden>
+                  <ol class="trajectory-list" id="optimization-trajectory"></ol>
+                  <div id="lineage-diff-panel"></div>
+                </div>
+
+                <div class="inspector-pane" id="inspector-pane-export" hidden>
+                  <div class="export-actions">
+                    <select id="sel-order-vendor" class="ctrl-select mono" aria-label="synthesis vendor"></select>
+                    <button type="button" class="btn-primary" id="btn-export-synthesis-order" disabled>OrderExportV2</button>
+                    <button type="button" class="btn-ghost" id="btn-export-checksum-bundle" disabled>Checksum bundle</button>
+                    <button type="button" class="btn-ghost" id="btn-export-genbank" disabled>GenBank (.gb)</button>
+                  </div>
+                  <div class="audit-shield" id="audit-shield-card" data-outcome="LOCKED"></div>
+                  <pre class="mono" id="order-export-preview">Export stays closed until a verified audit_receipt is bound.</pre>
+                  <div class="export-provenance-box mono" id="export-provenance-box"></div>
+                </div>
+              </section>
+            </div>
+
+            <section class="panel-surface finetune-panel">
+              <div class="finetune-bar">
+                <textarea id="inp-refine" class="hero-textarea" rows="2" placeholder="Refine this candidate"></textarea>
+                <button type="button" class="btn-primary" id="btn-finetune">Finetune</button>
+              </div>
+              <div class="attach-row" style="margin-top:8px;">
+                <button type="button" class="attach-chip" id="btn-finetune-voice">Voice</button>
+                <label class="attach-chip" for="input-finetune-image">Image</label>
+                <input id="input-finetune-image" type="file" accept="image/*" hidden />
+                <label class="attach-chip" for="input-finetune-wetlab">Wet-lab</label>
+                <input id="input-finetune-wetlab" type="file" accept=".csv,.json,application/json,text/csv" hidden />
+              </div>
+            </section>
+          </section>
+        </div>
+      </main>
+
+      <div class="drawer-backdrop" id="history-backdrop" hidden></div>
+      <aside class="history-drawer" id="history-drawer" hidden role="dialog" aria-modal="true" aria-label="Job history" tabindex="-1">
+        <div class="drawer-head panel-head">
+          <strong>History</strong>
+          <button type="button" class="btn-ghost" id="btn-close-history">Close</button>
+        </div>
+        <div class="drawer-body">
+          <input type="search" id="history-search" class="ctrl-input mono" placeholder="Search MRX- job ID" />
+          <div id="history-list"></div>
+        </div>
+      </aside>
+
+      <dialog id="modal-settings" class="native-dialog" closedby="any" aria-labelledby="dlg-settings-title">
+        <div class="dlg-head">
+          <h1 id="dlg-settings-title" class="dlg-title">Settings</h1>
+          <form method="dialog">
+            <button type="submit" value="cancel" class="btn-ghost" aria-label="Close settings">✕</button>
+          </form>
+        </div>
+        <div class="dlg-body">
+          <label class="field-lbl">
+            <span>API endpoint</span>
+            <input type="url" id="cfg-api-base" class="ctrl-input mono" />
+          </label>
+          <p id="cfg-settings-error" class="dlg-error mono" role="alert" hidden></p>
+          <label class="field-lbl">
+            <span>Access token</span>
+            <input type="password" id="cfg-access-token" class="ctrl-input mono" autocomplete="off" />
+          </label>
+          <div class="field-row-2">
+            <label class="field-lbl">
+              <span>Provider</span>
+              <select id="cfg-llm-provider" class="ctrl-select">
+                <option value="openai">openai</option>
+                <option value="gemini">gemini</option>
+                <option value="zai">zai</option>
+                <option value="qwen">qwen</option>
+                <option value="deepseek">deepseek</option>
+                <option value="kimi">kimi</option>
+                <option value="anthropic">anthropic</option>
+              </select>
+            </label>
+            <label class="field-lbl">
+              <span>Model</span>
+              <select id="cfg-llm-model" class="ctrl-select mono"></select>
+            </label>
+          </div>
+          <label class="field-lbl">
+            <span>Custom model ID</span>
+            <input type="text" id="cfg-llm-custom-model" class="ctrl-input mono" autocomplete="off" />
+          </label>
+          <label class="field-lbl">
+            <span>BYO API key</span>
+            <input type="password" id="cfg-byo-key" class="ctrl-input mono" autocomplete="off" />
+          </label>
+          <p class="dlg-hint mono" id="cfg-provider-status-hint"></p>
+          <label class="field-lbl">
+            <span>License track</span>
+            <select id="sel-license-track" class="ctrl-select mono"></select>
+          </label>
+          <label class="field-lbl">
+            <span>Chemistry</span>
+            <select id="sel-v3-chemistry" class="ctrl-select mono"></select>
+          </label>
+          <label class="field-lbl">
+            <span>Poly(A)</span>
+            <select id="sel-poly-a-mode" class="ctrl-select mono"></select>
+          </label>
+        </div>
+        <div class="dlg-foot">
+          <button type="button" class="btn-ghost" id="btn-close-settings">Cancel</button>
+          <button type="button" class="btn-primary" id="btn-save-settings">Save</button>
+        </div>
+      </dialog>
+
+      <div class="compat-vault" id="compat-vault" aria-hidden="true" inert>
     <!-- Direction D (A+C Hybrid): Collapsible Left Navigation Rail + Wide High-Density AI-Native Shell -->
-    <div class="app-shell" id="app-shell" data-rail-collapsed="false" data-active-tab="studio">
+    <div class="app-shell" data-legacy-id="app-shell" data-rail-collapsed="false" data-active-tab="studio">
       <aside class="nav-rail" id="nav-rail" aria-label="主导航栏">
         <div class="nav-rail-brand">
           <div class="brand-lockup">
@@ -106,7 +440,7 @@
             <span class="nav-rail-label">边界与方法</span>
             <span class="mono count-chip" id="badge-boundary-count" hidden>0</span>
           </button>
-          <button type="button" class="nav-util-btn" id="btn-open-settings" title="网关与密钥">
+          <button type="button" class="nav-util-btn" data-legacy-id="btn-open-settings" title="网关与密钥">
             <span class="nav-ico-glyph mono">⚙</span>
             <span class="nav-rail-label">网关与密钥</span>
           </button>
@@ -144,8 +478,8 @@
 
         <div class="nav-rail-footer">
           <div class="gw-status" title="7x24 Control Plane Status">
-            <span class="dot" id="dot-gateway"></span>
-            <span class="mono nav-rail-label" id="txt-gateway">连接中...</span>
+            <span class="dot" data-legacy-id="dot-gateway"></span>
+            <span class="mono nav-rail-label" data-legacy-id="txt-gateway">连接中...</span>
           </div>
           <button
             type="button"
@@ -194,14 +528,14 @@
           </div>
         </header>
 
-        <main class="workspace" id="workspace-root">
+        <main class="workspace" data-legacy-id="workspace-root">
           <!-- Strictly Scoped Error / Clarification / Auth Banner (Zero Debug Clutter on Normal Runs) -->
-          <section id="banner-notes" class="notice-banner" role="status" aria-live="polite" hidden></section>
+          <section data-legacy-id="banner-notes" class="notice-banner" role="status" aria-live="polite" hidden></section>
 
           <!-- ===================================================================
                TAB 1: 设计台 (Design Studio + Structure Workbench + Copilot Rail)
                =================================================================== -->
-          <div class="tab-view" id="view-studio" data-studio-state="empty">
+          <div class="tab-view" data-legacy-id="view-studio" data-studio-state="empty">
             <div class="studio-grid" id="studio-grid">
               <!-- Left / Empty-Center Unified AI-Native Agent & Composer Column -->
               <aside class="agent-rail" id="agent-rail" aria-label="AI-Native Agent 对话与编排工作台">
@@ -239,7 +573,7 @@
             <div class="chat-stream rail-chat-stream" id="chat-stream"></div>
 
             <!-- Unified Composer Shell (Centered Hero in empty state / Sticky Bottom Composer in active state) -->
-            <div class="composer-shell" id="hero-composer-shell">
+            <div class="composer-shell" data-legacy-id="hero-composer-shell">
               <div class="quick-actions rail-quick-actions" id="rail-quick-actions">
                 <button type="button" class="chip mono" id="quick-refine-bspqi" disabled>
                   把 BsaI 改成 BspQI
@@ -277,10 +611,10 @@
                     </div>
 
                     <div class="seg-tabs track-switch" id="track-switch" role="group" aria-label="评估与合规轨道切换">
-                      <button type="button" class="tab track-opt active" data-track="research_max">
+                      <button type="button" class="tab track-opt" data-track="research_max">
                         SOTA Open
                       </button>
-                      <button type="button" class="tab track-opt" data-track="commercial_clean">
+                      <button type="button" class="tab track-opt active" data-track="commercial_clean">
                         Commercial Clean
                       </button>
                     </div>
@@ -296,120 +630,20 @@
                       </button>
                     </div>
 
-                    <div class="model-picker-wrap" id="model-picker-wrap">
-                      <button
-                        type="button"
-                        class="btn-model-picker mono"
-                        id="btn-model-picker"
-                        aria-haspopup="dialog"
-                        aria-expanded="false"
-                        title="点击搜索、切换全平台模型或输入自定义 Model ID"
-                      >
-                        <span class="mp-btn-dot" id="mp-btn-dot"></span>
-                        <span class="mp-btn-label" id="mp-btn-label">DeepSeek · deepseek-flash</span>
-                        <span class="mp-btn-caret">▾</span>
-                      </button>
-
-                      <!-- Synced hidden-accessible <select> for full compatibility & optgroup parity -->
-                      <select id="sel-llm-model" class="sr-compat-select mono" aria-label="Agent 模型选择">
-                        <optgroup label="DeepSeek">
-                          <option value="deepseek::deepseek-flash" selected>deepseek-flash (极速)</option>
-                          <option value="deepseek::deepseek-v4-pro">deepseek-v4-pro (深度推理)</option>
-                          <option value="deepseek::deepseek-chat">deepseek-chat</option>
-                          <option value="deepseek::deepseek-reasoner">deepseek-reasoner</option>
-                        </optgroup>
-                        <optgroup label="OpenAI">
-                          <option value="openai::gpt-6.2-sol-healthcare">gpt-6.2-sol-healthcare (推荐默认)</option>
-                          <option value="openai::gpt-6.2-sol">gpt-6.2-sol</option>
-                          <option value="openai::gpt-6.1-sol">gpt-6.1-sol</option>
-                          <option value="openai::gpt-5.6-sol">gpt-5.6-sol</option>
-                          <option value="openai::gpt-6.2-astra">gpt-6.2-astra (深度推理)</option>
-                          <option value="openai::gpt-6-astra">gpt-6-astra</option>
-                          <option value="openai::gpt-5.5">gpt-5.5</option>
-                          <option value="openai::gpt-5.4">gpt-5.4</option>
-                          <option value="openai::gpt-4.1">gpt-4.1</option>
-                          <option value="openai::gpt-4.1-mini">gpt-4.1-mini</option>
-                        </optgroup>
-                        <optgroup label="Kimi">
-                          <option value="kimi::kimi-k3.1-pro">kimi-k3.1-pro</option>
-                          <option value="kimi::kimi-k3">kimi-k3</option>
-                          <option value="kimi::moonshot-v1-32k">moonshot-v1-32k</option>
-                        </optgroup>
-                        <optgroup label="Qwen">
-                          <option value="qwen::qwen4-max">qwen4-max</option>
-                          <option value="qwen::qwen4-plus">qwen4-plus</option>
-                          <option value="qwen::qwen3.8-max">qwen3.8-max</option>
-                          <option value="qwen::qwen-plus">qwen-plus</option>
-                        </optgroup>
-                        <optgroup label="Gemini">
-                          <option value="gemini::gemini-4-neon">gemini-4-neon</option>
-                          <option value="gemini::gemini-4-carbon">gemini-4-carbon</option>
-                          <option value="gemini::gemini-4-hydrogen">gemini-4-hydrogen</option>
-                          <option value="gemini::gemini-4-argon">gemini-4-argon</option>
-                          <option value="gemini::gemini-2.5-flash">gemini-2.5-flash</option>
-                        </optgroup>
-                        <optgroup label="Z.AI">
-                          <option value="zai::glm-5.4">glm-5.4</option>
-                          <option value="zai::glm-5-plus">glm-5-plus</option>
-                          <option value="zai::glm-4.7">glm-4.7</option>
-                        </optgroup>
-                        <optgroup label="Anthropic">
-                          <option value="anthropic::claude-opus-4-6">claude-opus-4-6</option>
-                          <option value="anthropic::claude-sonnet-4-6">claude-sonnet-4-6</option>
-                        </optgroup>
-                      </select>
-
-                      <!-- Rich Searchable Model Picker Popover -->
-                      <div class="model-picker-popover" id="model-picker-popover" role="dialog" aria-label="全平台模型选择器" hidden>
-                        <div class="mp-pop-head">
-                          <input
-                            type="search"
-                            id="model-picker-search"
-                            class="ctrl-input mono"
-                            placeholder="搜索模型名或平台 (gpt-6.2-sol, gemini-4, glm-5.4, qwen4...)..."
-                          />
-                          <button type="button" class="btn-ghost mono" id="btn-model-picker-refresh" title="从网关拉取各平台实时模型目录">
-                            刷新目录
-                          </button>
-                        </div>
-                        <div class="mp-prov-chips" id="model-picker-prov-chips"></div>
-                        <div class="mp-list" id="model-picker-list"></div>
-                        <div class="mp-custom-bar">
-                          <select id="model-picker-custom-provider" class="ctrl-select mono" aria-label="自定义模型所属平台">
-                            <option value="openai">OpenAI</option>
-                            <option value="gemini">Gemini</option>
-                            <option value="zai">Z.AI</option>
-                            <option value="qwen">Qwen</option>
-                            <option value="deepseek">DeepSeek</option>
-                            <option value="kimi">Kimi</option>
-                            <option value="anthropic">Anthropic</option>
-                          </select>
-                          <input
-                            type="text"
-                            id="model-picker-custom-id"
-                            class="ctrl-input mono"
-                            placeholder="输入任意自定义 Model ID..."
-                          />
-                          <button type="button" class="btn-primary btn-compact" id="btn-model-picker-apply">
-                            使用
-                          </button>
-                        </div>
-                        <div id="model-picker-err" class="mono" style="color:var(--err);font-size:11.5px;" hidden></div>
-                      </div>
-                    </div>
+                    
                   </div>
                 </div>
 
                 <div class="hero-composer-row">
                   <textarea
-                    id="input-utterance"
+                    data-legacy-id="input-utterance"
                     class="hero-textarea"
                     rows="4"
                     aria-label="自然语言设计指令、指标解析追问或单字段微调"
                     placeholder="输入目标蛋白、修饰与约束（例如：查询 UniProt P01588 并设计人源 hEPO mRNA，保留信号肽，m1Psi 修饰，避开 BspQI；生成后可随时追问“为什么选这条？”或“对比第1名和第2名的二级结构”）..."
                   ></textarea>
                   <div class="composer-send-col">
-                    <button type="button" class="btn-primary hero-send-btn" id="btn-send-turn">
+                    <button type="button" class="btn-primary hero-send-btn" data-legacy-id="btn-send-turn">
                       编译生成 ↵
                     </button>
                   </div>
@@ -521,8 +755,8 @@
                 <label class="field-lbl">
                   <span>合规与评估轨道</span>
                   <select id="sel-profile" class="ctrl-select">
-                    <option value="research_max" selected>research_max (SOTA Open)</option>
-                    <option value="commercial_clean">commercial_clean (商用洁净)</option>
+                    <option value="research_max">research_max (SOTA Open)</option>
+                    <option value="commercial_clean" selected>commercial_clean (商用洁净)</option>
                   </select>
                 </label>
               </div>
@@ -613,7 +847,7 @@
                   </label>
                   <label class="field-lbl">
                     <span>chemistry</span>
-                    <select id="sel-v3-chemistry" class="ctrl-select mono"></select>
+                    <select data-legacy-id="sel-v3-chemistry" class="ctrl-select mono"></select>
                   </label>
                   <label class="field-lbl">
                     <span>cell_type</span>
@@ -621,11 +855,11 @@
                   </label>
                   <label class="field-lbl">
                     <span>license_track</span>
-                    <select id="sel-license-track" class="ctrl-select mono"></select>
+                    <select data-legacy-id="sel-license-track" class="ctrl-select mono"></select>
                   </label>
                   <label class="field-lbl">
                     <span>poly_a_mode</span>
-                    <select id="sel-poly-a-mode" class="ctrl-select mono"></select>
+                    <select data-legacy-id="sel-poly-a-mode" class="ctrl-select mono"></select>
                   </label>
                 </div>
                 <p class="meta-muted mono" id="poly-a-track-note"></p>
@@ -778,14 +1012,16 @@
                 <div class="panel-head">
                   <div>
                     <span class="sec-kicker">PARETO FRONTIER</span>
-                    <h2 class="panel-title" id="pareto-plot-title">多目标权衡前沿</h2>
+                    <h2 class="panel-title" data-legacy-id="pareto-plot-title">多目标权衡前沿</h2>
                   </div>
                   <div class="pareto-head-controls">
                     <select
-                      id="sel-pareto-axes"
+                      data-legacy-id="sel-pareto-axes"
                       class="ctrl-select ctrl-select-compact mono"
                       aria-label="帕累托双轴指标切换"
                       hidden
+                      tabindex="-1"
+                      aria-hidden="true"
                     ></select>
                     <div class="plot-legend mono">
                       <span><i class="lg-dot p1"></i>P1 前沿</span>
@@ -793,7 +1029,7 @@
                     </div>
                   </div>
                 </div>
-                <div class="svg-wrap" id="pareto-svg-wrap">
+                <div class="svg-wrap" data-legacy-id="pareto-svg-wrap">
                   <div class="empty-hint mono">输入目标或选择科研模板运行后绘制二维帕累托前沿</div>
                 </div>
               </div>
@@ -802,23 +1038,23 @@
                 <div class="panel-head">
                   <div class="panel-head-left">
                     <span class="sec-kicker">CANDIDATES</span>
-                    <h2 class="panel-title" id="txt-cand-count">0 条合格候选</h2>
+                    <h2 class="panel-title" data-legacy-id="txt-cand-count">0 条合格候选</h2>
                   </div>
 
                   <span class="meta-muted mono">点击每行「解释」或「微调」可查看说明或继续调整</span>
                 </div>
 
                 <div class="table-scroll">
-                  <table class="data-table" id="cand-table">
+                  <table class="data-table" data-legacy-id="cand-table">
                     <thead>
-                      <tr id="cand-thead-row">
+                      <tr data-legacy-id="cand-thead-row">
                         <th tabindex="0" data-sort="rank">排序</th>
                         <th tabindex="0" data-sort="id">方案与门禁</th>
                         <th>策略来源</th>
                         <th tabindex="0" data-sort="gc" class="num-col">GC% · 长度</th>
                       </tr>
                     </thead>
-                    <tbody id="cand-tbody">
+                    <tbody data-legacy-id="cand-tbody">
                       <tr>
                         <td colspan="4" class="empty-cell mono">尚无候选构建</td>
                       </tr>
@@ -862,15 +1098,15 @@
               <div class="panel-head">
                 <div class="cad-title-row">
                   <span class="sec-kicker">CONSTRUCT &amp; STRUCTURE</span>
-                  <h2 class="panel-title mono" id="txt-selected-bundle">未选择候选</h2>
+                  <h2 class="panel-title mono" data-legacy-id="txt-selected-bundle">未选择候选</h2>
                   <span class="mono coord-note">0-based · end-exclusive</span>
                 </div>
                 <div class="cad-head-actions">
-                  <label id="chain-picker" class="inline-chain-picker mono" hidden>
+                  <label data-legacy-id="chain-picker" class="inline-chain-picker mono" hidden>
                     分子
-                    <select id="inspect-chain" class="ctrl-select ctrl-select-compact mono"></select>
+                    <select data-legacy-id="inspect-chain" class="ctrl-select ctrl-select-compact mono"></select>
                   </label>
-                  <div class="enzyme-rail mono" id="enzyme-clearance-rail"></div>
+                  <div class="enzyme-rail mono" data-legacy-id="enzyme-clearance-rail"></div>
                 </div>
               </div>
 
@@ -923,7 +1159,7 @@
                 <div class="motif-pins-strip mono" id="motif-pins-strip" hidden></div>
               </div>
 
-              <div class="codon-inspector mono" id="seg-inspector">
+              <div class="codon-inspector mono" data-legacy-id="seg-inspector">
                 选择候选构建后自动对齐显示区段核苷酸与三联体密码子翻译轨
               </div>
               </section>
@@ -931,7 +1167,7 @@
 
             <!-- Canvas Tab 4: Biophysical Metrics Explorer -->
             <div class="canvas-pane" id="canvas-tab-metrics" hidden>
-              <div class="metrics-explorer-root" id="metrics-explorer-root">
+              <div class="metrics-explorer-root" data-legacy-id="metrics-explorer-root">
                 <div class="empty-hint mono">生成并选中候选后，在此查看全部分项计算指标与算法出处，也可点击「问 Agent」解释或调整任意指标</div>
               </div>
             </div>
@@ -966,7 +1202,7 @@
                     </div>
                   </div>
                 </div>
-                <div class="export-provenance-box mono" id="export-provenance-box">
+                <div class="export-provenance-box mono" data-legacy-id="export-provenance-box">
                   尚未选择候选构建
                 </div>
               </section>
@@ -1033,7 +1269,7 @@
                       <h2 class="panel-title">跨轮候选谱系 Diff</h2>
                     </div>
                   </div>
-                  <div id="lineage-diff-panel"></div>
+                  <div data-legacy-id="lineage-diff-panel"></div>
                 </article>
 
                 <article class="panel-surface workbench-panel" id="panel-audit-export">
@@ -1043,20 +1279,20 @@
                       <h2 class="panel-title">审计盾牌与合成订单导出</h2>
                     </div>
                   </div>
-                  <div class="audit-shield" id="audit-shield-card" data-outcome="LOCKED"></div>
+                  <div class="audit-shield" data-legacy-id="audit-shield-card" data-outcome="LOCKED"></div>
                   <div class="workbench-actions">
-                    <select id="sel-order-vendor" class="ctrl-select mono" aria-label="synthesis vendor"></select>
-                    <button type="button" class="btn-export-main mono" id="btn-export-synthesis-order" disabled>
+                    <select data-legacy-id="sel-order-vendor" class="ctrl-select mono" aria-label="synthesis vendor"></select>
+                    <button type="button" class="btn-export-main mono" data-legacy-id="btn-export-synthesis-order" disabled>
                       导出 Twist/GenScript 订单表
                     </button>
-                    <button type="button" class="btn-ghost mono" id="btn-export-checksum-bundle" disabled>
+                    <button type="button" class="btn-ghost mono" data-legacy-id="btn-export-checksum-bundle" disabled>
                       导出离线 SHA-256 校验包
                     </button>
-                    <button type="button" class="btn-ghost mono" id="btn-export-genbank" disabled>
+                    <button type="button" class="btn-ghost mono" data-legacy-id="btn-export-genbank" disabled>
                       导出已审计 GenBank (.gb)
                     </button>
                   </div>
-                  <pre class="mono" id="order-export-preview">审计未通过前，合成订单导出保持关闭。</pre>
+                  <pre class="mono" data-legacy-id="order-export-preview">审计未通过前，合成订单导出保持关闭。</pre>
                 </article>
               </section>
             </div>
@@ -1629,9 +1865,9 @@
     </div>
 
     <!-- Native Modal Dialog 1: Gateway & Credentials -->
-    <dialog id="modal-settings" class="native-dialog" closedby="any" aria-labelledby="dlg-settings-title">
+    <dialog data-legacy-id="modal-settings" class="native-dialog" closedby="any" aria-labelledby="dlg-settings-title">
       <div class="dlg-head">
-        <h1 id="dlg-settings-title" class="dlg-title">网关连接与 Agent 凭证</h1>
+        <h1 data-legacy-id="dlg-settings-title" class="dlg-title">网关连接与 Agent 凭证</h1>
         <form method="dialog">
           <button type="submit" value="cancel" class="btn-ghost mono" aria-label="关闭设置">✕</button>
         </form>
@@ -1639,17 +1875,17 @@
       <div class="dlg-body">
         <label class="field-lbl">
           <span>7×24 Control Plane HTTPS 地址（仅允许受信任源）</span>
-          <input type="url" id="cfg-api-base" class="ctrl-input mono" />
+          <input type="url" data-legacy-id="cfg-api-base" class="ctrl-input mono" />
         </label>
-        <p id="cfg-settings-error" class="dlg-error mono" role="alert" hidden></p>
+        <p data-legacy-id="cfg-settings-error" class="dlg-error mono" role="alert" hidden></p>
         <label class="field-lbl">
           <span>Gateway Access Token（解锁服务器托管模型队列；仅存当前标签页内存）</span>
-          <input type="password" id="cfg-access-token" class="ctrl-input mono" autocomplete="off" />
+          <input type="password" data-legacy-id="cfg-access-token" class="ctrl-input mono" autocomplete="off" />
         </label>
         <div class="field-row-2">
           <label class="field-lbl">
             <span>BYO-LLM Provider（支持 7 家模型服务）</span>
-            <select id="cfg-llm-provider" class="ctrl-select">
+            <select data-legacy-id="cfg-llm-provider" class="ctrl-select">
               <option value="openai">openai</option>
               <option value="gemini">gemini</option>
               <option value="zai">zai</option>
@@ -1661,7 +1897,7 @@
           </label>
           <label class="field-lbl">
             <span>Model 档位（预设 / 在线发现）</span>
-            <select id="cfg-llm-model" class="ctrl-select mono">
+            <select data-legacy-id="cfg-llm-model" class="ctrl-select mono">
               <option value="gpt-6.2-sol-healthcare">gpt-6.2-sol-healthcare</option>
               <option value="gpt-6.2-sol">gpt-6.2-sol</option>
               <option value="gpt-6.1-sol">gpt-6.1-sol</option>
@@ -1673,7 +1909,7 @@
           <span>自定义 Model ID（可选：直接输入任意受信任上游模型 ID，覆盖上方下拉选项）</span>
           <input
             type="text"
-            id="cfg-llm-custom-model"
+            data-legacy-id="cfg-llm-custom-model"
             class="ctrl-input mono"
             autocomplete="off"
             placeholder="例如 gpt-6.2-sol-healthcare / gemini-4-neon / glm-5.4 / qwen4-max / claude-opus-4-6"
@@ -1681,15 +1917,15 @@
         </label>
         <label class="field-lbl">
           <span>临时 BYO API Key（可选，不走服务器密钥时使用；Gemini / Anthropic 等需在此填入；仅存当前标签页内存）</span>
-          <input type="password" id="cfg-byo-key" class="ctrl-input mono" autocomplete="off" />
+          <input type="password" data-legacy-id="cfg-byo-key" class="ctrl-input mono" autocomplete="off" />
         </label>
-        <p class="dlg-hint mono" id="cfg-provider-status-hint">
+        <p class="dlg-hint mono" data-legacy-id="cfg-provider-status-hint">
           提示：OpenAI / DeepSeek / Kimi / Qwen 由受托网关托管或用个人 Key；Gemini (AIza...) 与 Anthropic (sk-ant-...) 可随时在此填写 BYO Key 解锁；可用 <code>#token=...</code> URL 片段导入凭证。
         </p>
       </div>
       <div class="dlg-foot">
-        <button type="button" class="btn-ghost" id="btn-close-settings">取消</button>
-        <button type="button" class="btn-primary btn-compact" id="btn-save-settings" autofocus>
+        <button type="button" class="btn-ghost" data-legacy-id="btn-close-settings">取消</button>
+        <button type="button" class="btn-primary btn-compact" data-legacy-id="btn-save-settings" autofocus>
           保存并重连
         </button>
       </div>
@@ -1762,8 +1998,14 @@
       </div>
     </dialog>
 
-    <script type="module" src="./contracts-loader.js?v=5.0.0"></script>
-    <script src="./app.js?v=5.0.0" defer></script>
-    <script src="./workbench.js?v=5.0.0" defer></script>
+    
+    
+    
+  </div>
+    </div>
+
+    <script type="module" src="./contracts-loader.js?v=v4-minimal"></script>
+    <script src="./app.js?v=v4-minimal" defer></script>
+    <script src="./workbench.js?v=v4-minimal" defer></script>
   </body>
 </html>
